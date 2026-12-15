@@ -111,6 +111,7 @@ import { instancesQuery, splitHash } from './instanceHash.js'
 import { toggleSort } from './sort.js'
 import { POLL_MS, shouldPoll } from './pollViews.js'
 import { shouldResetTypeVisit, typeFromParts, typeHash } from './typeVisit.js'
+import { conditionIdFromCurrentTask } from './currentTaskRoute.js'
 
 export default {
   name: 'App',
@@ -397,9 +398,22 @@ export default {
     }
 
     function openTask(id, workflowId) {
+      // The workflow engine exposes a condition gate as the current task
+      // with a synthetic "-task" suffix. It is not a registered task.
+      const taskId = String(id || '')
+      const conditionId = conditionIdFromCurrentTask(taskId)
+      if (conditionId) {
+        go({
+          view: 'condition',
+          id: conditionId,
+          taskId: '',
+          workflowId: workflowId || ''
+        })
+        return
+      }
       go({
         view: 'task',
-        id,
+        id: taskId,
         workflowId: workflowId || ''
       })
     }
