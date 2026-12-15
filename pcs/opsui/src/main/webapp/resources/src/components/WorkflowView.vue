@@ -114,7 +114,7 @@
               <span v-else>—</span>
             </td>
             <td>
-              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-task', inst.currentTaskId)">
+              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-current-task', inst.currentTaskId)">
                 {{ inst.currentTaskName || inst.currentTaskId }}
               </a>
               <span v-else>—</span>
@@ -140,7 +140,7 @@ export default {
     payload: { type: Object, default: null },
     loading: { type: Boolean, default: false }
   },
-  emits: ['open-task', 'open-condition', 'open-instance', 'open-product', 'back'],
+  emits: ['open-task', 'open-current-task', 'open-condition', 'open-instance', 'open-product', 'back'],
   setup(props) {
     const workflow = computed(() => (props.payload && props.payload.workflow) || {})
     const page = computed(() => (props.payload && props.payload.page) || {})

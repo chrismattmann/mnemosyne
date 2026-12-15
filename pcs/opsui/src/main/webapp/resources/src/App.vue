@@ -49,12 +49,12 @@
     <CatalogView v-else-if="route.view === 'catalog'" :types="types" :unavailable="catalogUnavailable" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @open="openType" @query="openSearch" @find="openProduct"/>
     <SearchView v-else-if="route.view === 'search'" :payload="searchPayload" :loading="loading" @query="openSearch" @open="openProduct" @open-type="openType" @back="go({ view: 'catalog' })"/>
     <TypeView v-else-if="route.view === 'type'" :payload="typePayload" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @more="openTypeMore" @refresh="refreshType" @open="openProduct" @back="go({ view: 'catalog' })"/>
-    <ProductView v-else-if="route.view === 'product'" :payload="productPayload" :pedigree="pedigree" :loading="loading" @open-type="openType" @open-instance="openInstance" @open-workflow="openWorkflow" @open-task="openTask" @open-product="openProduct" @back="go({ view: 'catalog' })"/>
+    <ProductView v-else-if="route.view === 'product'" :payload="productPayload" :pedigree="pedigree" :loading="loading" @open-type="openType" @open-instance="openInstance" @open-workflow="openWorkflow" @open-task="openCurrentTask" @open-product="openProduct" @back="go({ view: 'catalog' })"/>
     <InstancesView v-else-if="route.view === 'instances'" :payload="instancePayload" :workflows="workflows" :statuses="lifecycleStatuses" :status="route.status || 'ALL'" :workflow="route.workflow || ''" :since="route.since || ''" :sort="route.sort || ''" :dir="route.dir || 'asc'" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @status="openInstances" @page="openInstancesPage" @filter-workflow="setInstanceWorkflow" @filter-since="setInstanceSince" @sort="setInstanceSort" @open-workflow="openWorkflow" @open-task="openTaskFromInstanceRow" @open-instance="openInstance" @open-product="openProduct"/>
-    <InstanceView v-else-if="route.view === 'instance'" :payload="instanceDetail" :loading="loading" @open-workflow="openWorkflow" @open-task="openTaskFromInstance" @open-instance="openInstance" @open-type="openType" @open-product="openProduct" @back="backFromInstance"/>
+    <InstanceView v-else-if="route.view === 'instance'" :payload="instanceDetail" :loading="loading" @open-workflow="openWorkflow" @open-task="openTaskFromInstance" @open-current-task="openCurrentTaskFromInstance" @open-instance="openInstance" @open-type="openType" @open-product="openProduct" @back="backFromInstance"/>
     <ResourcesView v-else-if="route.view === 'resources'" :payload="resourcePayload" :stubs="resourceStubs" :loading="loading"/>
     <WorkflowsView v-else-if="route.view === 'workflows'" :workflows="workflows" :loading="loading" @open="openWorkflow"/>
-    <WorkflowView v-else-if="route.view === 'workflow'" :payload="workflowPayload" :loading="loading" @open-task="openTaskFromWorkflow" @open-condition="openConditionFromWorkflow" @open-instance="openInstance" @open-product="openProduct" @back="go({ view: 'workflows' })"/>
+    <WorkflowView v-else-if="route.view === 'workflow'" :payload="workflowPayload" :loading="loading" @open-task="openTaskFromWorkflow" @open-current-task="openCurrentTaskFromWorkflow" @open-condition="openConditionFromWorkflow" @open-instance="openInstance" @open-product="openProduct" @back="go({ view: 'workflows' })"/>
     <TaskView v-else-if="route.view === 'task'" :payload="taskPayload" :back-label="route.workflowId ? 'Workflow' : 'Workflows'" :loading="loading" @open-condition="openConditionFromTask" @back="backFromTask"/>
     <ConditionView v-else-if="route.view === 'condition'" :payload="conditionPayload" :back-label="route.taskId ? 'Task' : (route.workflowId ? 'Workflow' : 'Workflows')" :loading="loading" @back="backFromCondition"/>
 
@@ -397,11 +397,21 @@ export default {
       go({ view: 'workflow', id })
     }
 
+    // For a task the workflow defines. Its id is taken as written, even if
+    // it happens to end in "-task".
     function openTask(id, workflowId) {
-      // The workflow engine exposes a condition gate as the current task
-      // with a synthetic "-task" suffix. It is not a registered task.
-      const taskId = String(id || '')
-      const conditionId = conditionIdFromCurrentTask(taskId)
+      go({
+        view: 'task',
+        id,
+        workflowId: workflowId || ''
+      })
+    }
+
+    // For a task id the engine reported at run time. It exposes a condition
+    // gate as the current task with a synthetic "-task" suffix, which the
+    // task endpoint does not know.
+    function openCurrentTask(id, workflowId) {
+      const conditionId = conditionIdFromCurrentTask(id)
       if (conditionId) {
         go({
           view: 'condition',
@@ -411,15 +421,15 @@ export default {
         })
         return
       }
-      go({
-        view: 'task',
-        id: taskId,
-        workflowId: workflowId || ''
-      })
+      openTask(id, workflowId)
     }
 
     function openTaskFromWorkflow(id) {
       openTask(id, route.value.id)
+    }
+
+    function openCurrentTaskFromWorkflow(id) {
+      openCurrentTask(id, route.value.id)
     }
 
     function openTaskFromInstance(id) {
@@ -427,8 +437,13 @@ export default {
       openTask(id, (inst && inst.workflowId) || '')
     }
 
+    function openCurrentTaskFromInstance(id) {
+      const inst = instanceDetail.value && instanceDetail.value.instance
+      openCurrentTask(id, (inst && inst.workflowId) || '')
+    }
+
     function openTaskFromInstanceRow(id, workflowId) {
-      openTask(id, workflowId)
+      openCurrentTask(id, workflowId)
     }
 
     function openCondition(id) {
@@ -672,7 +687,7 @@ export default {
       route, loading, error, health, refreshedAt, stale, types, lifecycleStatuses, catalogUnavailable, typePayload, productPayload,
       pedigree, instancePayload, instanceDetail, workflows, workflowPayload, taskPayload,
       conditionPayload, configPayload, searchPayload, resourcePayload, resourceStubs, go, openType, openTypePage, openTypeMore, refreshType, openProduct,
-      openProductByPath, openLatestFile, openInstances, openInstancesPage, setInstanceWorkflow, setInstanceSince, setInstanceSort, backFromInstance, openInstance, openWorkflow, openTask, openTaskFromWorkflow, openTaskFromInstance, openTaskFromInstanceRow, openCondition, openConditionFromTask, openConditionFromWorkflow, backFromTask, backFromCondition, openConfig, openSearch
+      openProductByPath, openLatestFile, openInstances, openInstancesPage, setInstanceWorkflow, setInstanceSince, setInstanceSort, backFromInstance, openInstance, openWorkflow, openTask, openCurrentTask, openTaskFromWorkflow, openCurrentTaskFromWorkflow, openTaskFromInstance, openCurrentTaskFromInstance, openTaskFromInstanceRow, openCondition, openConditionFromTask, openConditionFromWorkflow, backFromTask, backFromCondition, openConfig, openSearch
     }
   }
 }

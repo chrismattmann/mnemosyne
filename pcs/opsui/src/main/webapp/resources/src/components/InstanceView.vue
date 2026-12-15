@@ -41,7 +41,7 @@
           <tr>
             <th>{{ finished ? 'Last task' : 'Current task' }}</th>
             <td>
-              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-task', inst.currentTaskId)">
+              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-current-task', inst.currentTaskId)">
                 {{ inst.currentTaskName || inst.currentTaskId }}
               </a>
               <span v-else>—</span>
@@ -113,7 +113,7 @@
         empty="No metadata on this instance."
         @open-instance="$emit('open-instance', $event)"
         @open-workflow="$emit('open-workflow', $event)"
-        @open-task="$emit('open-task', $event)"
+        @open-task="$emit('open-current-task', $event)"
         @open-type="$emit('open-type', $event)"
         @open-product="$emit('open-product', $event)"/>
     </article>
@@ -135,7 +135,7 @@ export default {
     payload: { type: Object, default: null },
     loading: { type: Boolean, default: false }
   },
-  emits: ['back', 'open-workflow', 'open-task', 'open-instance', 'open-type', 'open-product'],
+  emits: ['back', 'open-workflow', 'open-task', 'open-current-task', 'open-instance', 'open-type', 'open-product'],
   setup(props) {
     const inst = computed(() => (props.payload && props.payload.instance) || {})
     const metadata = computed(() => inst.value.metadata || {})
