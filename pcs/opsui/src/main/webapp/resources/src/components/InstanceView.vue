@@ -41,10 +41,10 @@
           <tr>
             <th>{{ finished ? 'Last task' : 'Current task' }}</th>
             <td>
-              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-current-task', inst.currentTaskId)">
+              <a v-if="currentTaskRef(inst)" href="#" @click.prevent="$emit('open-task', currentTaskRef(inst))">
                 {{ inst.currentTaskName || inst.currentTaskId }}
               </a>
-              <span v-else>—</span>
+              <span v-else>{{ inst.currentTaskName || inst.currentTaskId || '—' }}</span>
             </td>
           </tr>
           <tr><th>Started</th><td>{{ inst.startDateTime || '—' }}</td></tr>
@@ -72,7 +72,7 @@
         :name="inst.workflowName"
         :current-task-id="inst.currentTaskId"
         :status="inst.status"
-        @open-task="$emit('open-task', $event)"/>
+        @open-task="$emit('open-task', listedTaskRef($event))"/>
     </article>
 
     <article class="card">
@@ -110,10 +110,11 @@
       <h3>Instance metadata</h3>
       <MetadataTable
         :metadata="metadata"
+        :task-refs="inst.metadataTaskRefs || {}"
         empty="No metadata on this instance."
         @open-instance="$emit('open-instance', $event)"
         @open-workflow="$emit('open-workflow', $event)"
-        @open-task="$emit('open-current-task', $event)"
+        @open-task="$emit('open-task', $event)"
         @open-type="$emit('open-type', $event)"
         @open-product="$emit('open-product', $event)"/>
     </article>
@@ -125,6 +126,7 @@ import { computed } from 'vue'
 import MetadataTable from './MetadataTable.vue'
 import WorkflowGraph from './WorkflowGraph.vue'
 import { formatWallClock, wallClockMs } from '../sort.js'
+import { currentTaskRef, listedTaskRef } from '../taskRef.js'
 import { instanceAbandoned, instanceFinished } from '../workflowGraph.js'
 import { progressLabel as formatProgress, progressPct as pctProgress } from '../pgeProgress.js'
 
@@ -135,13 +137,15 @@ export default {
     payload: { type: Object, default: null },
     loading: { type: Boolean, default: false }
   },
-  emits: ['back', 'open-workflow', 'open-task', 'open-current-task', 'open-instance', 'open-type', 'open-product'],
+  emits: ['back', 'open-workflow', 'open-task', 'open-instance', 'open-type', 'open-product'],
   setup(props) {
     const inst = computed(() => (props.payload && props.payload.instance) || {})
     const metadata = computed(() => inst.value.metadata || {})
     return {
       inst,
       metadata,
+      currentTaskRef,
+      listedTaskRef,
       tasks: computed(() => inst.value.tasks || []),
       products: computed(() => inst.value.products || []),
       productType(product) {

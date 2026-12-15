@@ -40,6 +40,7 @@ import net.sf.json.JSONObject;
 
 import org.apache.oodt.cas.filemgr.structs.Product;
 import org.apache.oodt.cas.metadata.Metadata;
+import org.apache.oodt.cas.workflow.metadata.CoreMetKeys;
 import org.apache.oodt.cas.workflow.structs.Priority;
 import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowCondition;
@@ -141,13 +142,14 @@ public class WorkflowResource extends PCSService {
       body.put("totalPages", Integer.valueOf(page == null ? 0 : page.getTotalPages()));
       body.put("pageSize", Integer.valueOf(page == null ? 0 : page.getPageSize()));
       Set executing = executingIds(client);
+      TaskRefs refs = new TaskRefs(client);
       List<Map<String, Object>> insts = new ArrayList<Map<String, Object>>();
       if (page != null && page.getPageWorkflows() != null) {
         List list = page.getPageWorkflows();
         for (int i = 0; i < list.size(); i++) {
           Object item = list.get(i);
           if (item instanceof WorkflowInstance) {
-            insts.add(encodeInstance((WorkflowInstance) item, executing));
+            insts.add(encodeInstance((WorkflowInstance) item, executing, refs));
           }
         }
       }
@@ -199,9 +201,10 @@ public class WorkflowResource extends PCSService {
     }
 
     Set executing = executingIds(client);
+    TaskRefs refs = new TaskRefs(client);
     List<Map<String, Object>> encoded = new ArrayList<Map<String, Object>>();
     for (int i = 0; i < matched.size(); i++) {
-      encoded.add(encodeInstance(matched.get(i), executing));
+      encoded.add(encodeInstance(matched.get(i), executing, refs));
     }
     Collections.sort(encoded,
         InstanceOrder.by(sort, dir, System.currentTimeMillis()));
@@ -279,9 +282,10 @@ public class WorkflowResource extends PCSService {
       matched = matched.subList(0, RECENT_INSTANCE_LIMIT);
     }
     Set executing = executingIds(client);
+    TaskRefs refs = new TaskRefs(client);
     List<Map<String, Object>> insts = new ArrayList<Map<String, Object>>();
     for (int i = 0; i < matched.size(); i++) {
-      insts.add(encodeInstance(matched.get(i), executing));
+      insts.add(encodeInstance(matched.get(i), executing, refs));
     }
     Map<String, Object> body = new LinkedHashMap<String, Object>();
     body.put("status", status);
@@ -338,7 +342,8 @@ public class WorkflowResource extends PCSService {
           LOG.fine("No instance metadata for " + id + ": " + e.getLocalizedMessage());
         }
       }
-      Map<String, Object> row = encodeInstanceDetail(inst, met, executingIds(client));
+      Map<String, Object> row = encodeInstanceDetail(inst, met, executingIds(client),
+          new TaskRefs(client));
       if ((!row.containsKey("tasks") || ((List) row.get("tasks")).isEmpty())
           && inst.getWorkflow() != null && inst.getWorkflow().getId() != null
           && inst.getWorkflow().getId().length() > 0) {
@@ -504,6 +509,11 @@ public class WorkflowResource extends PCSService {
   }
 
   static Map<String, Object> encodeInstance(WorkflowInstance inst, Set executing) {
+    return encodeInstance(inst, executing, new TaskRefs(null));
+  }
+
+  static Map<String, Object> encodeInstance(WorkflowInstance inst, Set executing,
+      TaskRefs refs) {
     Map<String, Object> row = new LinkedHashMap<String, Object>();
     if (inst == null) {
       return row;
@@ -511,6 +521,11 @@ public class WorkflowResource extends PCSService {
     row.put("id", nullToEmpty(inst.getId()));
     row.put("status", nullToEmpty(inst.getStatus()));
     row.put("currentTaskId", nullToEmpty(inst.getCurrentTaskId()));
+    // A waiting instance reports a condition here, under an id no task has.
+    // Say which it is, so a caller need not guess from the id.
+    if (inst.getCurrentTaskId() != null && inst.getCurrentTaskId().length() > 0) {
+      row.put("currentTaskRef", refs.resolve(inst, inst.getCurrentTaskId()));
+    }
     if (inst.getWorkflow() != null) {
       row.put("workflowId", nullToEmpty(inst.getWorkflow().getId()));
       row.put("workflowName", nullToEmpty(inst.getWorkflow().getName()));
@@ -609,7 +624,12 @@ public class WorkflowResource extends PCSService {
   }
 
   static Map<String, Object> encodeInstanceDetail(WorkflowInstance inst, Metadata met, Set executing) {
-    Map<String, Object> row = encodeInstance(inst, executing);
+    return encodeInstanceDetail(inst, met, executing, new TaskRefs(null));
+  }
+
+  static Map<String, Object> encodeInstanceDetail(WorkflowInstance inst, Metadata met,
+      Set executing, TaskRefs refs) {
+    Map<String, Object> row = encodeInstance(inst, executing, refs);
     if (inst != null) {
       row.put("timesBlocked", Integer.valueOf(inst.getTimesBlocked()));
       Priority priority = inst.getPriority();
@@ -622,6 +642,18 @@ public class WorkflowResource extends PCSService {
       }
     }
     row.put("metadata", CatalogResource.encodeMetadata(met));
+    // The engine stamps TaskId for a condition's stand-in as it does for a
+    // task, so that value needs the same answer currentTaskId does.
+    Map<String, Object> metadataTaskRefs = new LinkedHashMap<String, Object>();
+    List<String> taskIds = met == null ? null : met.getAllMetadata(CoreMetKeys.TASK_ID);
+    if (taskIds != null) {
+      for (String taskId : taskIds) {
+        if (taskId != null && taskId.length() > 0) {
+          metadataTaskRefs.put(taskId, refs.resolve(inst, taskId));
+        }
+      }
+    }
+    row.put("metadataTaskRefs", metadataTaskRefs);
     Map<String, Object> progress = PgeProgressPeek.of(
         met != null ? met : (inst == null ? null : inst.getSharedContext()),
         inst == null ? null : inst.getStartDate(),
@@ -679,6 +711,12 @@ public class WorkflowResource extends PCSService {
     row.put("id", nullToEmpty(task.getTaskId()));
     row.put("name", nullToEmpty(task.getTaskName()));
     row.put("className", nullToEmpty(task.getTaskInstanceClassName()));
+    // The workflows the engine generates to run a condition list its stand-in
+    // as their task.
+    String conditionId = TaskRefs.conditionOf(task);
+    if (conditionId != null) {
+      row.put("conditionId", conditionId);
+    }
     Map<String, String> properties = encodeTaskProperties(task.getTaskConfig());
     row.put("properties", properties);
     // StdPGETaskInstance (and any task that names a PgeConfig.xml) already

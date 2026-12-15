@@ -84,10 +84,10 @@
             <span class="pill" :class="pillClass(inst.status, inst.abandoned)" :title="inst.abandoned ? 'Not in the workflow engine (likely a WM restart while ' + inst.status + ')' : ''">{{ inst.status }}</span>
           </td>
           <td>
-            <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-task', inst.currentTaskId, inst.workflowId)">
+            <a v-if="currentTaskRef(inst)" href="#" @click.prevent="$emit('open-task', currentTaskRef(inst), inst.workflowId)">
               {{ inst.currentTaskName || inst.currentTaskId }}
             </a>
-            <span v-else>—</span>
+            <span v-else>{{ inst.currentTaskName || inst.currentTaskId || '—' }}</span>
             <div v-if="progressLabel(inst)" class="pge-mini">
               <div class="pge-bar"><span :style="{ width: progressPct(inst) + '%' }"></span></div>
               <span class="muted">{{ progressLabel(inst) }}</span>
@@ -118,6 +118,7 @@ import { formatWallClock, parseStamp, sortRows, wallClockMs } from '../sort.js'
 import { instanceMatches, workflowFilterOptions } from '../instanceFilter.js'
 import { instanceAbandoned, instanceLive } from '../workflowGraph.js'
 import { statusOptions } from '../statusOptions.js'
+import { currentTaskRef } from '../taskRef.js'
 import { progressLabel as formatProgress, progressPct as pctProgress } from '../pgeProgress.js'
 
 // Only for a workflow manager too old to be asked what its lifecycle
@@ -246,6 +247,7 @@ export default {
     }
 
     return {
+      currentTaskRef,
       statusList,
       instances,
       rows,

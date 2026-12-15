@@ -17,7 +17,7 @@
 <template>
   <div v-if="tasks.length" class="graph" role="img" :aria-label="label">
     <template v-for="(task, i) in tasks" :key="task.id || i">
-      <button class="bubble" type="button" :class="bubbleClass(task)" @click="$emit('open-task', task.id)">
+      <button class="bubble" type="button" :class="bubbleClass(task)" @click="$emit('open-task', task)">
         <span class="idx">{{ i + 1 }}</span>
         <span class="name">{{ task.name || task.id }}</span>
       </button>

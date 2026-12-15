@@ -802,7 +802,7 @@ public class WorkflowProcessorQueue {
   }
   
   private synchronized WorkflowTask toConditionTask(WorkflowCondition cond){    
-    String taskId = cond.getConditionId()+"-task"; // TODO: this is incompat with DataSourceWorkflowRepository
+    String taskId = ConditionTaskInstance.taskIdFor(cond.getConditionId()); // TODO: this is incompat with DataSourceWorkflowRepository
     WorkflowTask condTask = safeGetTaskById(taskId);
     if(condTask != null) {
       return condTask;
