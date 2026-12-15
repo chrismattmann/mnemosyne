@@ -122,7 +122,9 @@ class TaskRefs {
     if (conditions != null) {
       for (WorkflowCondition cond : conditions) {
         if (cond != null && cond.getConditionId() != null
-            && taskId.equals(ConditionTaskInstance.taskIdFor(cond.getConditionId()))) {
+            && (taskId.equals(ConditionTaskInstance.taskIdFor(cond.getConditionId()))
+                || taskId.equals(ConditionTaskInstance.reservedTaskIdFor(
+                    cond.getConditionId())))) {
           return ref(CONDITION, cond.getConditionId());
         }
       }

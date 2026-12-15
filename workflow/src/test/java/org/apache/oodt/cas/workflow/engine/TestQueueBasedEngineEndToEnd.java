@@ -417,6 +417,40 @@ public class TestQueueBasedEngineEndToEnd extends TestCase {
   }
 
   /**
+   * A condition X guarding a task somebody named X-task, which is also what
+   * the engine would call X's stand-in. The condition must still be what is
+   * evaluated, and not the task it is there to hold back.
+   */
+  public void testClosedGateStopsATaskNamedLikeItsStandIn() throws Exception {
+    GateCondition.open(false);
+
+    engine.startWorkflow(modelFor("urn:oodt:e2e:ClashWorkflow"),
+        new Metadata());
+
+    Thread.sleep(6000);
+
+    String observed = "evaluations=" + GateCondition.evaluations()
+        + " ran=" + RecordingTask.recorded();
+    assertEquals("a closed gate must stop the task running; " + observed,
+        java.util.Collections.emptyList(), RecordingTask.recorded());
+    assertTrue("the engine should have consulted the condition; " + observed,
+        GateCondition.evaluations() > 0);
+  }
+
+  public void testOpenGateLetsATaskNamedLikeItsStandInRun() throws Exception {
+    GateCondition.open(true);
+
+    engine.startWorkflow(modelFor("urn:oodt:e2e:ClashWorkflow"),
+        new Metadata());
+
+    awaitRecorded(1);
+    assertEquals(java.util.Arrays.asList("clash-task"),
+        RecordingTask.recorded());
+    assertTrue("the condition should have been evaluated",
+        GateCondition.evaluations() > 0);
+  }
+
+  /**
    * A condition written on the workflow rather than the task. The repository
    * hoists it into a generated task placed first, so it should gate the same
    * way.

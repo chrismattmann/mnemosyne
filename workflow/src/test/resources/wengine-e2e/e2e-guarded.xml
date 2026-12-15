@@ -54,6 +54,27 @@ the License.
     </configuration>
   </task>
 
+  <!--
+    The guarded task has the id the engine would give the stand-in task that
+    evaluates its condition.
+  -->
+  <sequential id="urn:oodt:e2e:ClashWorkflow" name="Clash">
+    <task id-ref="urn:oodt:e2e:Clash-task"/>
+  </sequential>
+
+  <task id="urn:oodt:e2e:Clash-task" name="Clash Task"
+        class="org.apache.oodt.cas.workflow.engine.RecordingTask">
+    <conditions>
+      <condition id-ref="urn:oodt:e2e:Clash"/>
+    </conditions>
+    <configuration>
+      <property name="RecordAs" value="clash-task"/>
+    </configuration>
+  </task>
+
+  <condition id="urn:oodt:e2e:Clash" name="Clash"
+             class="org.apache.oodt.cas.workflow.engine.GateCondition"/>
+
   <condition id="urn:oodt:e2e:Gate" name="Gate"
              class="org.apache.oodt.cas.workflow.engine.GateCondition"/>
 

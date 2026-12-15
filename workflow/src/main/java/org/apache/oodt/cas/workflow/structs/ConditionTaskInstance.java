@@ -49,6 +49,8 @@ public class ConditionTaskInstance implements WorkflowTaskInstance {
 
   private static final String TASK_ID_SUFFIX = "-task";
 
+  private static final String RESERVED_PREFIX = "oodt-condition:";
+
   /**
    * The id of the task the engine synthesises to evaluate a condition.
    *
@@ -58,6 +60,18 @@ public class ConditionTaskInstance implements WorkflowTaskInstance {
    */
   public static String taskIdFor(String conditionId) {
     return conditionId + TASK_ID_SUFFIX;
+  }
+
+  /**
+   * The id of the stand-in when a workflow defines a task that already has
+   * {@link #taskIdFor(String)}. The prefix is reserved for this.
+   *
+   * @param conditionId
+   *          The condition's own id.
+   * @return The id its stand-in task runs under instead.
+   */
+  public static String reservedTaskIdFor(String conditionId) {
+    return RESERVED_PREFIX + taskIdFor(conditionId);
   }
 
   /**
@@ -74,7 +88,10 @@ public class ConditionTaskInstance implements WorkflowTaskInstance {
         || taskId.length() == TASK_ID_SUFFIX.length()) {
       return null;
     }
-    return taskId.substring(0, taskId.length() - TASK_ID_SUFFIX.length());
+    String conditionId = taskId.substring(0,
+        taskId.length() - TASK_ID_SUFFIX.length());
+    return conditionId.startsWith(RESERVED_PREFIX)
+        ? conditionId.substring(RESERVED_PREFIX.length()) : conditionId;
   }
 
   /**

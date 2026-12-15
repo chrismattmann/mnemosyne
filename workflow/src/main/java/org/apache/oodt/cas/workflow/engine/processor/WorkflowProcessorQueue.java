@@ -804,6 +804,12 @@ public class WorkflowProcessorQueue {
   private synchronized WorkflowTask toConditionTask(WorkflowCondition cond){    
     String taskId = ConditionTaskInstance.taskIdFor(cond.getConditionId()); // TODO: this is incompat with DataSourceWorkflowRepository
     WorkflowTask condTask = safeGetTaskById(taskId);
+    if(condTask != null && !ConditionTaskInstance.isStandIn(condTask)) {
+      // A workflow defines a task by this name. Reusing it would run that task
+      // in place of the condition, so the stand-in goes by another.
+      taskId = ConditionTaskInstance.reservedTaskIdFor(cond.getConditionId());
+      condTask = safeGetTaskById(taskId);
+    }
     if(condTask != null) {
       return condTask;
     }
