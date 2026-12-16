@@ -94,9 +94,13 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
         stampTaskMetadata(taskProcessor, workflowTask);
         WorkflowTaskInstance inst = GenericWorkflowObjectFactory
             .getTaskObjectFromClassName(workflowTask.getTaskInstanceClassName());
+        // Saved before the task runs, so it can be seen to be running.
+        recordTaskStart(taskProcessor.getWorkflowInstance());
+        persist(taskProcessor.getWorkflowInstance());
         try {
           inst.run(taskProcessor.getWorkflowInstance().getSharedContext(),
               workflowTask.getTaskConfig());
+          recordTaskEnd(taskProcessor.getWorkflowInstance());
           String msg = "Task: [" + workflowTask.getTaskName()
               + "] for instance id: ["
               + taskProcessor.getWorkflowInstance().getId()
@@ -106,6 +110,7 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
           taskProcessor.setState(state);
           persist(taskProcessor.getWorkflowInstance());
         } catch (Exception e) {
+          recordTaskEnd(taskProcessor.getWorkflowInstance());
           LOG.log(Level.SEVERE, e.getMessage());
           String msg = "Exception executing task: ["
               + workflowTask.getTaskName() + "]: Message: " + e.getMessage();

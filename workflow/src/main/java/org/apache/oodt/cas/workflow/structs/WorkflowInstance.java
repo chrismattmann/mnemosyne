@@ -465,14 +465,15 @@ public class WorkflowInstance {
 
   /**
    * @param currentTaskEndDateTimeIsoStr
-   *          the currentTaskEndDateTimeIsoStr to set
+   *          the currentTaskEndDateTimeIsoStr to set, or null or blank to
+   *          clear it
    */
   @Deprecated
   public void setCurrentTaskEndDateTimeIsoStr(
       String currentTaskEndDateTimeIsoStr) {
-    if (currentTaskEndDateTimeIsoStr != null
-        && !currentTaskEndDateTimeIsoStr.equals("")
-        && currentTaskId != null) {
+    if (currentTaskEndDateTimeIsoStr == null || currentTaskEndDateTimeIsoStr.equals("")) {
+      this.currentTaskEnd = null;
+    } else if (currentTaskId != null) {
       try {
         Date date = DateConvert.isoParse(currentTaskEndDateTimeIsoStr);
         if (!timesAreOfTheCurrentTask()) {
@@ -501,14 +502,15 @@ public class WorkflowInstance {
 
   /**
    * @param currentTaskStartDateTimeIsoStr
-   *          the currentTaskStartDateTimeIsoStr to set
+   *          the currentTaskStartDateTimeIsoStr to set, or null or blank to
+   *          clear it
    */
   @Deprecated
   public void setCurrentTaskStartDateTimeIsoStr(
       String currentTaskStartDateTimeIsoStr) {
-    if (currentTaskStartDateTimeIsoStr != null
-        && !currentTaskStartDateTimeIsoStr.equals("")
-        && currentTaskId != null) {
+    if (currentTaskStartDateTimeIsoStr == null || currentTaskStartDateTimeIsoStr.equals("")) {
+      this.currentTaskStart = null;
+    } else if (currentTaskId != null) {
       try {
         Date date = DateConvert.isoParse(currentTaskStartDateTimeIsoStr);
         if (!timesAreOfTheCurrentTask()) {
