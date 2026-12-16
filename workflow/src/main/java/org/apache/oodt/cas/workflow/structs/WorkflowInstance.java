@@ -97,6 +97,8 @@ public class WorkflowInstance {
 
   private String waitingOn;
 
+  private String parentInstanceId;
+
   /**
    * When the task named by {@link #timedTaskId} started and ended in this run.
    *
@@ -595,6 +597,25 @@ public class WorkflowInstance {
 
   public void setWaitingOn(String waitingOn) {
     this.waitingOn = waitingOn;
+  }
+
+  /**
+   * The instance this one was created for: the run a task or condition is part
+   * of, or the task a condition guards. Null for a run itself.
+   *
+   * <p>
+   * A workflow's id is shared by all of its runs, so it does not say which of
+   * them a task belongs to. It is not in the shared context because a run and
+   * its tasks share that one object.
+   * </p>
+   */
+  public String getParentInstanceId() {
+    return parentInstanceId;
+  }
+
+  /** Stored when the instance is added; an update does not change it. */
+  public void setParentInstanceId(String parentInstanceId) {
+    this.parentInstanceId = parentInstanceId;
   }
 
   public void recordBlocked() {

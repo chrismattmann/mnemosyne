@@ -36,6 +36,29 @@ the License.
     <task id-ref="urn:oodt:e2e:GuardedTask"/>
   </sequential>
 
+  <!-- Held open in the middle, for a manager to be restarted under. -->
+  <sequential id="urn:oodt:e2e:GuardedMiddle" name="Guarded Middle">
+    <task id-ref="urn:oodt:e2e:BeforeGuarded"/>
+    <task id-ref="urn:oodt:e2e:GuardedTask"/>
+    <task id-ref="urn:oodt:e2e:AfterGuarded"/>
+  </sequential>
+
+  <task id="urn:oodt:e2e:BeforeGuarded" name="Before Guarded"
+        class="org.apache.oodt.cas.workflow.engine.RecordingTask">
+    <conditions/>
+    <configuration>
+      <property name="RecordAs" value="before-guarded"/>
+    </configuration>
+  </task>
+
+  <task id="urn:oodt:e2e:AfterGuarded" name="After Guarded"
+        class="org.apache.oodt.cas.workflow.engine.RecordingTask">
+    <conditions/>
+    <configuration>
+      <property name="RecordAs" value="after-guarded"/>
+    </configuration>
+  </task>
+
   <task id="urn:oodt:e2e:Guarded" name="Guarded"
         class="org.apache.oodt.cas.workflow.engine.RecordingTask">
     <conditions/>

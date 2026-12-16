@@ -240,10 +240,16 @@ public class LuceneWorkflowInstanceRepository extends
         // seen, so check for it first. The Memory repository logs and
         // returns; the DataSource one updates nothing. A stale status update
         // should not resurrect a workflow nobody is running.
-        if (wInst.getId() != null && getWorkflowInstanceById(wInst.getId()) == null) {
-            LOG.log(Level.WARNING, "Attempt to update unknown workflow instance: ["
-                    + wInst.getId() + "]: ignoring");
-            return;
+        if (wInst.getId() != null) {
+            WorkflowInstance stored = getWorkflowInstanceById(wInst.getId());
+            if (stored == null) {
+                LOG.log(Level.WARNING, "Attempt to update unknown workflow instance: ["
+                        + wInst.getId() + "]: ignoring");
+                return;
+            }
+            // The whole document is replaced, and an instance that arrived
+            // from a client does not know its parent.
+            wInst.setParentInstanceId(stored.getParentInstanceId());
         }
         writeWorkflowInstanceToCatalog(wInst);
     }
@@ -735,6 +741,11 @@ public class LuceneWorkflowInstanceRepository extends
               workflowInst.getWaitingOn(), StringField.TYPE_STORED));
         }
         
+        if (workflowInst.getParentInstanceId() != null) {
+          doc.add(new Field("workflow_inst_parent_id",
+              workflowInst.getParentInstanceId(), StringField.TYPE_STORED));
+        }
+
         // will leave this for back compat, but will also store 
         // category 
         doc.add(new Field("workflow_inst_status", workflowInst.getStatus(),
@@ -941,6 +952,7 @@ public class LuceneWorkflowInstanceRepository extends
         inst.setId(doc.get("workflow_inst_id"));
         
         inst.setWaitingOn(doc.get("workflow_inst_waitingon"));
+        inst.setParentInstanceId(doc.get("workflow_inst_parent_id"));
         inst.setTimesBlocked(Integer.parseInt(doc.get("workflow_inst_timesblocked") != 
           null ? doc.get("workflow_inst_timesblocked"):"0"));
         

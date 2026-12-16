@@ -60,6 +60,15 @@ public class DataSourceWorkflowInstanceRepository extends
     private static final Logger LOG = Logger
             .getLogger(DataSourceWorkflowInstanceRepository.class.getName());
 
+    /**
+     * The metadata row that holds an instance's parent, which the tables have
+     * no column for. It is never part of the shared context: it is taken out
+     * when an instance is read, left alone when one is updated, and ignored
+     * in a context that has it.
+     */
+    static final String PARENT_KEY =
+        "org.apache.oodt.cas.workflow.parentInstanceId";
+
     /* should we quote fields or not */
     private boolean quoteFields = false;
 
@@ -210,6 +219,11 @@ public class DataSourceWorkflowInstanceRepository extends
                     + "just stored; the workflow_instances table needs an "
                     + "identity column, as the shipped workflow.sql now "
                     + "declares");
+            }
+
+            // With the instance, so that it is never stored without it.
+            if (wInst.getParentInstanceId() != null) {
+                addParent(conn, workflowInstId, wInst.getParentInstanceId());
             }
 
             conn.commit();
@@ -527,9 +541,7 @@ public class DataSourceWorkflowInstanceRepository extends
             while (rs.next()) {
                 workflowInst = DbStructFactory.getWorkflowInstance(rs);
                 // add its metadata
-                workflowInst
-                        .setSharedContext(getWorkflowInstanceMetadata(conn,
-                                workflowInst.getId()));
+                readWorkflowInstanceMetadata(conn, workflowInst);
             }
 
         } catch (Exception e) {
@@ -605,9 +617,7 @@ public class DataSourceWorkflowInstanceRepository extends
                 WorkflowInstance workflowInst = DbStructFactory
                         .getWorkflowInstance(rs);
                 // add its metadata
-                workflowInst
-                        .setSharedContext(getWorkflowInstanceMetadata(conn,
-                                workflowInst.getId()));
+                readWorkflowInstanceMetadata(conn, workflowInst);
                 workflowInsts.add(workflowInst);
             }
 
@@ -690,9 +700,7 @@ public class DataSourceWorkflowInstanceRepository extends
                 WorkflowInstance workflowInst = DbStructFactory
                         .getWorkflowInstance(rs);
                 // add its metadata
-                workflowInst
-                        .setSharedContext(getWorkflowInstanceMetadata(conn,
-                                workflowInst.getId()));
+                readWorkflowInstanceMetadata(conn, workflowInst);
                 workflowInsts.add(workflowInst);
             }
 
@@ -1056,8 +1064,8 @@ public class DataSourceWorkflowInstanceRepository extends
      * repository's monitor while it waits takes every writer down with it.
      * </p>
      */
-    private Metadata getWorkflowInstanceMetadata(Connection conn,
-            String workflowInstId) throws InstanceRepositoryException {
+    private void readWorkflowInstanceMetadata(Connection conn,
+            WorkflowInstance inst) throws InstanceRepositoryException {
         Statement statement = null;
         ResultSet rs = null;
 
@@ -1067,13 +1075,18 @@ public class DataSourceWorkflowInstanceRepository extends
             statement = conn.createStatement();
 
             String getWorkflowSql = "SELECT * from workflow_instance_metadata "
-                    + "WHERE workflow_instance_id = " + workflowInstId;
+                    + "WHERE workflow_instance_id = " + inst.getId();
 
             LOG.log(Level.FINE, "Executing: " + getWorkflowSql);
             rs = statement.executeQuery(getWorkflowSql);
 
             while (rs.next()) {
-                met.addMetadata(rs.getString("workflow_met_key"), URLDecoder.decode(rs
+                String key = rs.getString("workflow_met_key");
+                if (PARENT_KEY.equals(key)) {
+                    inst.setParentInstanceId(rs.getString("workflow_met_val"));
+                    continue;
+                }
+                met.addMetadata(key, URLDecoder.decode(rs
                         .getString("workflow_met_val"), "UTF-8"));
             }
 
@@ -1103,7 +1116,7 @@ public class DataSourceWorkflowInstanceRepository extends
             // The connection belongs to the caller, so it is not closed here.
         }
 
-        return met;
+        inst.setSharedContext(met);
     }
 
     private synchronized void addWorkflowInstanceMetadata(WorkflowInstance inst)
@@ -1112,6 +1125,9 @@ public class DataSourceWorkflowInstanceRepository extends
         if (inst.getSharedContext() != null
                 && inst.getSharedContext().getMap().keySet().size() > 0) {
             for (String key : inst.getSharedContext().getMap().keySet()) {
+                if (PARENT_KEY.equals(key)) {
+                    continue;
+                }
                 List vals = inst.getSharedContext().getAllMetadata(key);
                 if (vals != null && vals.size() > 0) {
                     for (Object val1 : vals) {
@@ -1207,22 +1223,38 @@ public class DataSourceWorkflowInstanceRepository extends
      */
     private void removeWorkflowInstanceMetadata(Connection conn,
             String workflowInstId) throws InstanceRepositoryException {
-        Statement statement = null;
+        PreparedStatement delete = null;
         try {
-            statement = conn.createStatement();
+            // All but the parent, which the instance being stored may not
+            // know: one that arrived from a client does not.
             String deleteSql = "DELETE FROM workflow_instance_metadata "
-                    + "WHERE workflow_instance_id = " + workflowInstId;
+                    + "WHERE workflow_instance_id = " + workflowInstId
+                    + " AND workflow_met_key <> ?";
             LOG.log(Level.FINE, "sql: Executing: " + deleteSql);
-            statement.execute(deleteSql);
+            delete = conn.prepareStatement(deleteSql);
+            delete.setString(1, PARENT_KEY);
+            delete.execute();
         } catch (Exception e) {
             throw new InstanceRepositoryException(e.getMessage());
         } finally {
-            if (statement != null) {
+            if (delete != null) {
                 try {
-                    statement.close();
+                    delete.close();
                 } catch (SQLException ignore) {
                 }
             }
+        }
+    }
+
+    private void addParent(Connection conn, String workflowInstId,
+            String parentInstanceId) throws SQLException {
+        try (PreparedStatement insert = conn.prepareStatement("INSERT INTO "
+                + "workflow_instance_metadata (workflow_instance_id, "
+                + "workflow_met_key, workflow_met_val) VALUES (?, ?, ?)")) {
+            insert.setString(1, workflowInstId);
+            insert.setString(2, PARENT_KEY);
+            insert.setString(3, parentInstanceId);
+            insert.execute();
         }
     }
 
@@ -1247,6 +1279,9 @@ public class DataSourceWorkflowInstanceRepository extends
                     + "(workflow_instance_id, workflow_met_key, "
                     + "workflow_met_val) VALUES (?, ?, ?)");
             for (String key : inst.getSharedContext().getMap().keySet()) {
+                if (PARENT_KEY.equals(key)) {
+                    continue;
+                }
                 List vals = inst.getSharedContext().getAllMetadata(key);
                 if (vals == null) {
                     continue;
