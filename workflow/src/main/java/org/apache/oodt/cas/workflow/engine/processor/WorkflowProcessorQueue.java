@@ -63,6 +63,8 @@ public class WorkflowProcessorQueue {
 
   private final EarlierDynamicWorkflows earlierDynamic;
 
+  private final EarlierInstances earlierInstances;
+
   protected static final String SEQUENTIAL = "sequential";
 
   protected static final String PARALLEL = "parallel";
@@ -85,6 +87,7 @@ public class WorkflowProcessorQueue {
     this.lifecycle = lifecycle;
     this.modelRepo = modelRepo;
     this.earlierDynamic = new EarlierDynamicWorkflows(repo, modelRepo);
+    this.earlierInstances = new EarlierInstances(repo);
     this.processorCache = new ConcurrentHashMap<String, WorkflowProcessor>();
     this.defaultExecutionType = Boolean.parseBoolean(System.getProperty(
         "org.apache.oodt.cas.workflow.wengine.packagedRepo.parallelProcessors",
@@ -255,7 +258,7 @@ public class WorkflowProcessorQueue {
    * tasks or conditions, so that resuming the run does not do it again.
    *
    * @param parent
-   *          the run being resumed
+   *          the run being resumed, or the task of one
    * @param existing
    *          what it has left to take back, by generated workflow id
    * @param generatedId
@@ -443,14 +446,17 @@ public class WorkflowProcessorQueue {
    *          The instance the condition belongs to.
    * @param cond
    *          The condition to run.
-   * @param idPrefix
-   *          Distinguishes the generated workflow id.
+   * @param kind
+   *          The kind of generated workflow, for its id.
+   * @param existing
+   *          What the parent has left to take back, by generated workflow id.
    * @return The processor for that condition.
    */
   private WorkflowProcessor buildConditionProcessor(WorkflowInstance parent,
-      WorkflowCondition cond, String kind) {
+      WorkflowCondition cond, String kind,
+      Map<String, Deque<String>> existing) {
     return buildConditionProcessor(parent, cond, kind, parent
-        .getParentChildWorkflow().getId(), "Condition Workflow-");
+        .getParentChildWorkflow().getId(), "Condition Workflow-", existing);
   }
 
   /**
@@ -478,11 +484,21 @@ public class WorkflowProcessorQueue {
    *          What the generated id names as the condition's owner.
    * @param namePrefix
    *          Prepended to the condition's name to name the workflow.
+   * @param existing
+   *          What the parent has left to take back, by generated workflow id.
    * @return The {@link WorkflowProcessor} for the condition.
    */
   private WorkflowProcessor buildConditionProcessor(WorkflowInstance parent,
-      WorkflowCondition cond, String kind, String ownerId, String namePrefix) {
+      WorkflowCondition cond, String kind, String ownerId, String namePrefix,
+      Map<String, Deque<String>> existing) {
+    String workflowId = generatedId(kind, ownerId, cond.getConditionId());
+    WorkflowProcessor earlier = takeBack(parent, existing, workflowId);
+    if (earlier != null) {
+      return earlier;
+    }
+
     WorkflowInstance instance = new WorkflowInstance();
+    instance.setParentInstanceId(parent.getId());
     instance.setState(lifecycle.getDefaultLifecycle().createState("Null",
         "initial", "Condition created for workflow instance: ["
             + parent.getId() + "]"));
@@ -496,7 +512,7 @@ public class WorkflowProcessorQueue {
     condGraph.setCond(cond);
     condGraph.setTask(conditionTask);
     ParentChildWorkflow workflow = new ParentChildWorkflow(condGraph);
-    workflow.setId(generatedId(kind, ownerId, cond.getConditionId()));
+    workflow.setId(workflowId);
     workflow.setName(namePrefix + cond.getConditionName());
     workflow.getTasks().add(conditionTask);
     instance.setParentChildWorkflow(workflow);
@@ -616,6 +632,7 @@ public class WorkflowProcessorQueue {
   private WorkflowProcessor buildTaskProcessor(WorkflowInstance inst,
       WorkflowTask task, String workflowId) {
     WorkflowInstance instance = new WorkflowInstance();
+    instance.setParentInstanceId(inst.getId());
     WorkflowState taskWorkflowState = lifecycle.getDefaultLifecycle()
         .createState(
             "Null",
@@ -683,9 +700,11 @@ public class WorkflowProcessorQueue {
                 + "] loaded by processor queue.");
         inst.setState(processorState);
 
-        // A dynamic workflow that was interrupted has instances already.
+        // A run that was interrupted has instances already. Those of a dynamic
+        // workflow are found by its id, which also finds the ones stored
+        // before instances recorded their parent.
         Map<String, Deque<String>> existing = resuming ? earlier
-            .getInstanceIds() : Collections.<String, Deque<String>> emptyMap();
+            .getInstanceIds() : this.earlierInstances.createdFor(inst.getId());
         if (!resuming) {
           // Stored as Loaded until its tasks are stored too, which is how a
           // run interrupted in between is recognised. One being resumed has
@@ -704,7 +723,7 @@ public class WorkflowProcessorQueue {
             .getPreConditions()) {
           WorkflowProcessor subProcessor = buildConditionProcessor(inst, cond,
               PRE_COND_WORKFLOW, inst.getParentChildWorkflow().getId(),
-              "Pre Condition Workflow-");
+              "Pre Condition Workflow-", existing);
           // Every condition is persisted as an instance of its own and the
           // querier offers each non-done instance independently, so conditions
           // have always been evaluated all at once no matter what their block
@@ -755,13 +774,8 @@ public class WorkflowProcessorQueue {
               new Vector<WorkflowProcessor>(gatingConditions);
           for (Object taskCondObj : task.getConditions()) {
             WorkflowCondition taskCond = (WorkflowCondition) taskCondObj;
-            WorkflowProcessor condProcessor = takeBack(inst, existing,
-                generatedId("task-cond-workflow", inst.getParentChildWorkflow()
-                    .getId(), taskCond.getConditionId()));
-            if (condProcessor == null) {
-              condProcessor = buildConditionProcessor(inst, taskCond,
-                  "task-cond-workflow");
-            }
+            WorkflowProcessor condProcessor = buildConditionProcessor(inst,
+                taskCond, "task-cond-workflow", existing);
             processor.getSubProcessors().add(condProcessor);
             condProcessor.getListeners().add(processor);
             taskGates.add(condProcessor);
@@ -805,7 +819,7 @@ public class WorkflowProcessorQueue {
         for (WorkflowCondition cond : inst.getParentChildWorkflow()
             .getPostConditions()) {
           WorkflowProcessor condProcessor = buildConditionProcessor(inst, cond,
-              POST_COND_WORKFLOW);
+              POST_COND_WORKFLOW, existing);
           // The tasks, plus -- when the block asked to be sequential -- the
           // post-condition before this one. See the note on the pre-conditions.
           List<WorkflowProcessor> gates =
@@ -833,13 +847,16 @@ public class WorkflowProcessorQueue {
                   + "] loaded by processor queue.");
           inst.setState(taskProcessorState);
 
+          Map<String, Deque<String>> existing = this.earlierInstances
+              .createdFor(inst.getId());
+
           // handle its pre-conditions
           for (WorkflowCondition cond : inst.getParentChildWorkflow()
               .getGraph().getTask().getPreConditions()) {
             processor.getSubProcessors().add(
                 buildConditionProcessor(inst, cond, PRE_COND_WORKFLOW, inst
                     .getParentChildWorkflow().getGraph().getTask().getTaskId(),
-                    "Task Pre Condition Workflow-"));
+                    "Task Pre Condition Workflow-", existing));
           }
 
           // handle its post-conditions
@@ -848,7 +865,7 @@ public class WorkflowProcessorQueue {
             processor.getSubProcessors().add(
                 buildConditionProcessor(inst, cond, POST_COND_WORKFLOW, inst
                     .getParentChildWorkflow().getGraph().getTask().getTaskId(),
-                    "Task Post Condition Workflow-"));
+                    "Task Post Condition Workflow-", existing));
           }
 
         } else if (inst.getParentChildWorkflow().getGraph().getExecutionType()
