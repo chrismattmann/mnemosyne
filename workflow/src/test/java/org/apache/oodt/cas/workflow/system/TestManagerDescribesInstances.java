@@ -152,8 +152,7 @@ public class TestManagerDescribesInstances extends TestCase {
     answers.put("in the list", find(this.manager.getWorkflowInstances(), id));
     answers.put("on the first page", find(this.manager.getFirstPage()
         .getPageWorkflows(), id));
-    answers.put("by status", find(this.manager.getWorkflowInstancesByStatus(
-        this.manager.getWorkflowInstanceById(id).getStatus()), id));
+    answers.put("by status", findByItsStatus(id));
     for (Map.Entry<String, AvroWorkflowInstance> each : answers.entrySet()) {
       assertNotNull(each.getKey(), each.getValue());
       AvroWorkflow workflow = each.getValue().getWorkflow();
@@ -177,6 +176,25 @@ public class TestManagerDescribesInstances extends TestCase {
     }
     fail("no instance of " + workflowId + " appeared");
     return null;
+  }
+
+  /**
+   * The engine is running, so the instance can leave the status it was in
+   * before the search for that status is made. It is missing from the answer
+   * only if it still had the status afterwards.
+   */
+  private AvroWorkflowInstance findByItsStatus(String id) throws Exception {
+    long deadline = System.currentTimeMillis() + 30000;
+    while (true) {
+      String status = this.manager.getWorkflowInstanceById(id).getStatus();
+      AvroWorkflowInstance found = find(this.manager
+          .getWorkflowInstancesByStatus(status), id);
+      if (found != null || System.currentTimeMillis() > deadline
+          || status.equals(this.manager.getWorkflowInstanceById(id)
+              .getStatus())) {
+        return found;
+      }
+    }
   }
 
   private static AvroWorkflowInstance find(List<AvroWorkflowInstance> in,

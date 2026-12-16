@@ -28,6 +28,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.List;
+import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -47,10 +48,15 @@ public class TestGangliaResourceMonitor extends TestCase {
     private static Logger LOG = Logger.getLogger(TestGangliaResourceMonitor.class.getName());
 
     private GangliaResourceMonitor gangliaResourceMonitor;
+    private static final String PORT =
+        "org.apache.oodt.cas.resource.monitor.ganglia.gemtad.host.port";
+
     private ThreadLocal<MockGmetad> mockGmetad = new ThreadLocal<MockGmetad>();
+    private Properties before;
 
     @Override
     protected void setUp() throws IOException {
+        before = (Properties) System.getProperties().clone();
         generateTestConfig();
         runMockGmetad();
 
@@ -68,6 +74,16 @@ public class TestGangliaResourceMonitor extends TestCase {
             server.close();
         }
         mockGmetad.remove();
+        System.setProperties(before);
+    }
+
+    /** A server that could not start must not be reported as ready. */
+    public void testAServerWithoutAPortIsNotListening() {
+        MockGmetad second = new MockGmetad(mockGmetad.get().getPort(), "unused");
+        Thread thread = new Thread(second);
+        thread.setDaemon(true);
+        thread.start();
+        assertFalse(second.awaitListening(20000));
     }
 
     public void testGetLoad() {
@@ -139,19 +155,20 @@ public class TestGangliaResourceMonitor extends TestCase {
     }
 
     private void runMockGmetad() {
-        int port = Integer.valueOf(System
-                .getProperty("org.apache.oodt.cas.resource.monitor.ganglia.gemtad.host.port"));
         String sampleXMLfilePath = "." + File.separator + "src" + File.separator +
                 "test" + File.separator + "resources" + File.separator + "resourcemon" + File.separator + "gangliaXMLdump.xml";
-        mockGmetad.set(new MockGmetad(port, sampleXMLfilePath));
+        mockGmetad.set(new MockGmetad(0, sampleXMLfilePath));
         Thread mockGmetadServer = new Thread(mockGmetad.get());
         mockGmetadServer.setDaemon(true);
         mockGmetadServer.start();
         // The socket is bound on that thread, so returning here without
         // waiting means the monitor may connect before there is anything to
         // connect to.
-        assertTrue("the mock gmetad server should be listening on port ["
-                + port + "]", mockGmetad.get().awaitListening(20000));
+        assertTrue("the mock gmetad server should be listening",
+                mockGmetad.get().awaitListening(20000));
+        // Its own port, not the configured one: the server of the test before
+        // may not have let go of that yet.
+        System.setProperty(PORT, String.valueOf(mockGmetad.get().getPort()));
     }
 
     private void generateTestConfig() throws IOException {
