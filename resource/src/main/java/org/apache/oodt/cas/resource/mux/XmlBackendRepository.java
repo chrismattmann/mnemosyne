@@ -18,6 +18,7 @@ package org.apache.oodt.cas.resource.mux;
 
 import org.apache.oodt.cas.resource.scheduler.Scheduler;
 import org.apache.oodt.cas.resource.structs.exceptions.RepositoryException;
+import org.apache.oodt.cas.resource.util.ConfigFileUris;
 import org.apache.oodt.cas.resource.util.GenericResourceManagerObjectFactory;
 import org.apache.oodt.commons.xml.XMLUtils;
 import org.w3c.dom.Document;
@@ -27,7 +28,6 @@ import org.w3c.dom.NodeList;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -69,7 +69,7 @@ public class XmlBackendRepository implements BackendRepository {
         String origMon = System.getProperty(MONITOR_PROPERTY);
         String origBat = System.getProperty(BATCHMGR_PROPERTY);
         try {
-            File file = new File(new URI(this.uri));
+            File file = ConfigFileUris.toFile(this.uri);
             Document root = XMLUtils.getDocumentRoot(new FileInputStream(file));
             NodeList list = root.getElementsByTagName("queue");
             if (list != null && list.getLength() > 0) {

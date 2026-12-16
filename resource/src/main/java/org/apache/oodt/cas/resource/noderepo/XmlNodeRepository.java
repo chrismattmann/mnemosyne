@@ -19,6 +19,7 @@ package org.apache.oodt.cas.resource.noderepo;
 
 //OODT imports
 import org.apache.oodt.cas.resource.structs.ResourceNode;
+import org.apache.oodt.cas.resource.util.ConfigFileUris;
 import org.apache.oodt.cas.resource.util.XmlStructFactory;
 import org.apache.oodt.commons.xml.XMLUtils;
 import org.w3c.dom.Document;
@@ -29,7 +30,6 @@ import java.io.File;
 import java.io.FileFilter;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Vector;
@@ -71,7 +71,7 @@ public class XmlNodeRepository implements NodeRepository {
 		Vector<ResourceNode> nodes = new Vector<ResourceNode>();
 		for (String dirUri : this.nodesHomeUris) {
 			try {
-				File nodesDir = new File(new URI(dirUri));
+				File nodesDir = ConfigFileUris.toFile(dirUri);
 				if (nodesDir.isDirectory()) {
 
 				  String nodesDirStr = nodesDir.getAbsolutePath();
