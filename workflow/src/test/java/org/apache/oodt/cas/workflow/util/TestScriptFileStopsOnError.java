@@ -20,7 +20,13 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Vector;
 
-import junit.framework.TestCase;
+import org.junit.After;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * A PGE whose science command fails must not report success.
@@ -40,12 +46,12 @@ import junit.framework.TestCase;
  * for as long as anyone cared to watch it.
  * </p>
  */
-public class TestScriptFileStopsOnError extends TestCase {
+public class TestScriptFileStopsOnError {
 
     private File script;
 
-    @Override
-    protected void tearDown() throws Exception {
+    @After
+    public void tearDown() throws Exception {
         if (script != null && script.exists()) {
             script.delete();
         }
@@ -55,6 +61,7 @@ public class TestScriptFileStopsOnError extends TestCase {
      * The bug itself, run rather than inspected: a failing command followed by
      * a succeeding one used to exit zero.
      */
+    @Test
     public void testAFailingCommandFailsTheScript() throws Exception {
         int status = run("sh", Arrays.asList(
                 "false",
@@ -64,13 +71,14 @@ public class TestScriptFileStopsOnError extends TestCase {
     }
 
     /** And the commands after the failure do not run. */
+    @Test
     public void testNothingAfterTheFailureRuns() throws Exception {
         File marker = File.createTempFile("scriptfile-marker", ".txt");
         assertTrue(marker.delete());
 
         run("sh", Arrays.asList(
                 "false",
-                "touch " + marker.getAbsolutePath()));
+                "touch " + forTheShell(marker)));
 
         assertFalse("the command after the failure ran anyway",
                 marker.exists());
@@ -78,13 +86,14 @@ public class TestScriptFileStopsOnError extends TestCase {
     }
 
     /** A script that works still works, and still runs everything in it. */
+    @Test
     public void testAWorkingScriptIsUnaffected() throws Exception {
         File marker = File.createTempFile("scriptfile-marker", ".txt");
         assertTrue(marker.delete());
 
         int status = run("sh", Arrays.asList(
                 "true",
-                "touch " + marker.getAbsolutePath()));
+                "touch " + forTheShell(marker)));
 
         assertEquals(0, status);
         assertTrue("the script stopped short of its last command",
@@ -92,6 +101,7 @@ public class TestScriptFileStopsOnError extends TestCase {
         marker.delete();
     }
 
+    @Test
     public void testTheDirectiveIsWrittenForKnownShells() throws Exception {
         for (String shell : new String[] {
                 "sh", "bash", "/bin/sh", "/bin/bash", "/usr/bin/zsh", "ksh",
@@ -106,6 +116,7 @@ public class TestScriptFileStopsOnError extends TestCase {
      * whose syntax we do not know, and writing "set -e" into it would be a
      * guess at best and a syntax error at worst.
      */
+    @Test
     public void testAnUnknownInterpreterIsLeftAlone() throws Exception {
         for (String shell : new String[] {
                 "python", "/usr/bin/python3", "perl", "node", null, ""}) {
@@ -119,6 +130,7 @@ public class TestScriptFileStopsOnError extends TestCase {
                 sf.toString().contains("set -e"));
     }
 
+    @Test
     public void testTheShebangIsStillFirst() throws Exception {
         ScriptFile sf = new ScriptFile("sh");
         sf.setCommands(new Vector<String>(Arrays.asList("true")));
@@ -138,10 +150,35 @@ public class TestScriptFileStopsOnError extends TestCase {
         sf.writeScriptFile(script.getAbsolutePath());
 
         ProcessBuilder builder =
-                new ProcessBuilder("/bin/sh", script.getAbsolutePath());
+                new ProcessBuilder(findShell(), script.getAbsolutePath());
         builder.redirectErrorStream(true);
         Process process = builder.start();
         process.getInputStream().close();
         return process.waitFor();
+    }
+
+    /**
+     * Windows has no /bin/sh, but Git and Cygwin bring an sh with them. The
+     * tests that run a script are skipped where there is none on the path.
+     */
+    private static String findShell() {
+        if (new File("/bin/sh").canExecute()) {
+            return "/bin/sh";
+        }
+        String path = System.getenv("PATH");
+        for (String dir : (path == null ? "" : path)
+                .split(File.pathSeparator)) {
+            File sh = new File(dir, "sh.exe");
+            if (sh.isFile()) {
+                return sh.getPath();
+            }
+        }
+        assumeTrue("no sh on the path to run the script with", false);
+        return null;
+    }
+
+    /** A backslash in a Windows path is an escape to the shell. */
+    private static String forTheShell(File file) {
+        return "'" + file.getAbsolutePath().replace('\\', '/') + "'";
     }
 }

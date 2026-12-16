@@ -50,7 +50,9 @@ public class WorkflowInstanceSchemaTest extends TestCase {
         + "org.apache.oodt.cas.workflow.instrepo."
         + "DataSourceWorkflowInstanceRepositoryFactory\n");
     out.write("org.apache.oodt.cas.workflow.instanceRep.datasource.jdbc.url="
-        + "jdbc:hsqldb:file:" + new File(dir, name).getAbsolutePath() + "\n");
+        + "jdbc:hsqldb:file:" + new File(dir, name).getAbsolutePath()
+            // A properties file reads a backslash as an escape.
+            .replace('\\', '/') + "\n");
     out.write("org.apache.oodt.cas.workflow.instanceRep.datasource.jdbc.user=sa\n");
     out.write("org.apache.oodt.cas.workflow.instanceRep.datasource.jdbc.pass=\n");
     out.write("org.apache.oodt.cas.workflow.instanceRep.datasource.jdbc.driver="

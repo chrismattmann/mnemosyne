@@ -67,8 +67,10 @@ public class SimpleTester implements WorkflowTaskInstance {
       // do get the same StartDateTime routinely, because TaskRunner polls for
       // work in a loop with no pause and the timestamp has millisecond
       // resolution.
+      // Without the colons in the time, which Windows allows in no file name.
       String base = config.getProperty("TestDirPath") + "task-"
-          + metadata.getMetadata("StartDateTime");
+          + String.valueOf(metadata.getMetadata("StartDateTime"))
+              .replace(':', '-');
       File jobFile = new File(base + ".job");
       int n = 0;
       while (!jobFile.createNewFile()) {

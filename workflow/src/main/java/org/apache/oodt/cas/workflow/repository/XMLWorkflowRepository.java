@@ -20,6 +20,7 @@ package org.apache.oodt.cas.workflow.repository;
 
 //OODT imports
 
+import org.apache.oodt.cas.resource.util.ConfigFileUris;
 import org.apache.oodt.cas.workflow.tasks.NoOpTask;
 import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowCondition;
@@ -37,7 +38,6 @@ import java.io.File;
 import java.io.FileFilter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Collections;
@@ -449,7 +449,7 @@ public class XMLWorkflowRepository implements WorkflowRepository {
             String dirUri = (String) dirUri1;
 
             try {
-              File workflowDir = new File(new URI(dirUri));
+              File workflowDir = ConfigFileUris.toFile(dirUri);
               if (workflowDir.isDirectory()) {
                 String workflowDirStr = workflowDir.getAbsolutePath();
 
@@ -498,7 +498,7 @@ public class XMLWorkflowRepository implements WorkflowRepository {
             String dirUri = (String) dirUri1;
 
             try {
-              File workflowDir = new File(new URI(dirUri));
+              File workflowDir = ConfigFileUris.toFile(dirUri);
               if (workflowDir.isDirectory()) {
                 String workflowDirStr = workflowDir.getAbsolutePath();
 
@@ -550,7 +550,7 @@ public class XMLWorkflowRepository implements WorkflowRepository {
             String dirUri = (String) dirUri1;
 
             try {
-              File workflowDir = new File(new URI(dirUri));
+              File workflowDir = ConfigFileUris.toFile(dirUri);
               if (workflowDir.isDirectory()) {
 
 
@@ -609,7 +609,7 @@ public class XMLWorkflowRepository implements WorkflowRepository {
             String dirUri = (String) dirUri1;
 
             try {
-              File workflowDir = new File(new URI(dirUri));
+              File workflowDir = ConfigFileUris.toFile(dirUri);
               if (workflowDir.isDirectory()) {
                 String workflowDirStr = workflowDir.getAbsolutePath();
 

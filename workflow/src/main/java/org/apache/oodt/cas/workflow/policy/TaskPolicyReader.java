@@ -6,6 +6,7 @@
 package org.apache.oodt.cas.workflow.policy;
 
 //OODT imports
+import org.apache.oodt.cas.resource.util.ConfigFileUris;
 import org.apache.oodt.cas.workflow.repository.XMLWorkflowRepository;//for javadoc
 import org.apache.oodt.cas.workflow.structs.WorkflowCondition;
 import org.apache.oodt.cas.workflow.structs.WorkflowTask;
@@ -15,7 +16,6 @@ import org.apache.oodt.cas.workflow.util.XmlStructFactory;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -70,7 +70,7 @@ public final class TaskPolicyReader {
                 String dirUri = (String) i.next();
 
                 try {
-                    File workflowDir = new File(new URI(dirUri));
+                    File workflowDir = ConfigFileUris.toFile(dirUri);
                     if (workflowDir.isDirectory()) {
                         String workflowDirStr = workflowDir.getAbsolutePath();
 
@@ -128,7 +128,7 @@ public final class TaskPolicyReader {
                 String dirUri = (String) i.next();
 
                 try {
-                    File workflowDir = new File(new URI(dirUri));
+                    File workflowDir = ConfigFileUris.toFile(dirUri);
                     if (workflowDir.isDirectory()) {
                         String workflowDirStr = workflowDir.getAbsolutePath();
 
