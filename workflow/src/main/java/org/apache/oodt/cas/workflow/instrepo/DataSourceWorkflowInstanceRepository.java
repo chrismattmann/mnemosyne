@@ -24,6 +24,7 @@ import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
 import org.apache.oodt.cas.workflow.structs.exceptions.InstanceRepositoryException;
 import org.apache.oodt.cas.workflow.util.DbStructFactory;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.sql.Connection;
@@ -1086,8 +1087,8 @@ public class DataSourceWorkflowInstanceRepository extends
                     inst.setParentInstanceId(rs.getString("workflow_met_val"));
                     continue;
                 }
-                met.addMetadata(key, URLDecoder.decode(rs
-                        .getString("workflow_met_val"), "UTF-8"));
+                met.addMetadata(key, fromStored(rs
+                        .getString("workflow_met_val")));
             }
 
         } catch (Exception e) {
@@ -1117,6 +1118,46 @@ public class DataSourceWorkflowInstanceRepository extends
         }
 
         inst.setSharedContext(met);
+    }
+
+    /**
+     * The metadata value a row holds.
+     *
+     * <p>
+     * Rows written before {@link #toStored} may hold a value either URL-encoded
+     * or as it was, and do not say which. One that is not exactly what some
+     * value is encoded as was never encoded, so it is the value itself.
+     * </p>
+     */
+    private static String fromStored(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        try {
+            String decoded = URLDecoder.decode(stored, "UTF-8");
+            return URLEncoder.encode(decoded, "UTF-8").equals(stored)
+                    ? decoded : stored;
+        } catch (IllegalArgumentException notEncoded) {
+            return stored;
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * What to store for {@link #fromStored} to give the value back: the value,
+     * unless it would be taken for an encoded one. Encoding can triple a
+     * value's length, and the column's is limited.
+     */
+    private static String toStored(String value) {
+        if (value.equals(fromStored(value))) {
+            return value;
+        }
+        try {
+            return URLEncoder.encode(value, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private synchronized void addWorkflowInstanceMetadata(WorkflowInstance inst)
@@ -1159,13 +1200,12 @@ public class DataSourceWorkflowInstanceRepository extends
 
             // The value was URL-encoded and the key beside it was not, which
             // is how a shared-context key carrying an apostrophe broke the
-            // statement. Both are bound now. The encoding stays because the
-            // read path decodes, so dropping it would misread stored rows.
+            // statement. Both are bound now.
             LOG.log(Level.FINE, "sql: Executing: " + addMetSql);
             metInsert = conn.prepareStatement(addMetSql);
             metInsert.setString(1, wInstId);
             metInsert.setString(2, key);
-            metInsert.setString(3, URLEncoder.encode(val, "UTF-8"));
+            metInsert.setString(3, toStored(val));
             metInsert.execute();
 
             conn.commit();
@@ -1293,7 +1333,7 @@ public class DataSourceWorkflowInstanceRepository extends
                     }
                     insert.setString(1, inst.getId());
                     insert.setString(2, key);
-                    insert.setString(3, val);
+                    insert.setString(3, toStored(val));
                     insert.addBatch();
                 }
             }
