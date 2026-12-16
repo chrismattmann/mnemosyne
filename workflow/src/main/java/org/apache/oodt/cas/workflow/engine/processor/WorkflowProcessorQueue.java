@@ -30,6 +30,8 @@ import org.apache.oodt.cas.workflow.structs.exceptions.RepositoryException;
 
 //JDK imports
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Date;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Collections;
@@ -59,6 +61,8 @@ public class WorkflowProcessorQueue {
 
   private Map<String, WorkflowProcessor> processorCache;
 
+  private final EarlierDynamicWorkflows earlierDynamic;
+
   protected static final String SEQUENTIAL = "sequential";
 
   protected static final String PARALLEL = "parallel";
@@ -80,6 +84,7 @@ public class WorkflowProcessorQueue {
     this.repo = repo;
     this.lifecycle = lifecycle;
     this.modelRepo = modelRepo;
+    this.earlierDynamic = new EarlierDynamicWorkflows(repo, modelRepo);
     this.processorCache = new ConcurrentHashMap<String, WorkflowProcessor>();
     this.defaultExecutionType = Boolean.parseBoolean(System.getProperty(
         "org.apache.oodt.cas.workflow.wengine.packagedRepo.parallelProcessors",
@@ -233,6 +238,82 @@ public class WorkflowProcessorQueue {
     return null;
   }
 
+  /**
+   * Describes a dynamic workflow run by an earlier manager, for a caller that
+   * only wants to know what it was: some of its tasks may be missing if that
+   * manager stopped while it was starting.
+   *
+   * @return the workflow, or null if nothing is known of it
+   */
+  public ParentChildWorkflow describeEarlierDynamic(String id) {
+    EarlierDynamicWorkflows.Earlier earlier = earlierDynamic.find(id);
+    return earlier != null ? earlier.getWorkflow() : null;
+  }
+
+  /**
+   * Takes back the instance an interrupted run already had for one of its
+   * tasks or conditions, so that resuming the run does not do it again.
+   *
+   * @param parent
+   *          the run being resumed
+   * @param existing
+   *          what it has left to take back, by generated workflow id
+   * @param generatedId
+   *          names the task or condition
+   * @return its processor, or null if the run had no instance for it
+   */
+  private WorkflowProcessor takeBack(WorkflowInstance parent,
+      Map<String, Deque<String>> existing, String generatedId) {
+    Deque<String> ids = existing.get(generatedId);
+    if (ids == null || ids.isEmpty()) {
+      return null;
+    }
+    String id = ids.remove();
+    WorkflowProcessor processor = processorCache.get(id);
+    if (processor == null) {
+      WorkflowInstance child;
+      try {
+        child = repo.getWorkflowInstanceById(id);
+      } catch (InstanceRepositoryException e) {
+        // Left for the next pass, rather than started over.
+        throw new IllegalStateException("Unable to read instance: [" + id
+            + "] of interrupted instance: [" + parent.getId() + "]", e);
+      }
+      if (child == null) {
+        return null;
+      }
+      resolveModelFromRepository(child);
+      resolveStateCategory(child);
+      WorkflowState state = child.getState();
+      if (state != null && state.getCategory() != null
+          && "done".equals(state.getCategory().getName())) {
+        // A new processor starts its instance over. This one has finished.
+        Date ended = child.getEndDate();
+        processor = "condition".equals(child.getParentChildWorkflow()
+            .getGraph().getExecutionType()) ? new ConditionProcessor(lifecycle,
+            child) : new TaskProcessor(lifecycle, child);
+        child.setState(state);
+        child.setEndDate(ended);
+        // What it wrote was for whatever comes after it.
+        if (child.getSharedContext() != null) {
+          if (parent.getSharedContext() == null) {
+            parent.setSharedContext(new Metadata());
+          }
+          parent.getSharedContext().replaceMetadata(child.getSharedContext());
+        }
+        synchronized (processorCache) {
+          processorCache.put(id, processor);
+        }
+      } else {
+        processor = fromWorkflowInstance(child);
+      }
+    }
+    if (processor != null) {
+      shareContext(parent, processor.getWorkflowInstance());
+    }
+    return processor;
+  }
+
   private void resolveModelFromRepository(WorkflowInstance instance) {
     if (modelRepo == null || instance.getWorkflow() == null) {
       return;
@@ -257,6 +338,9 @@ public class WorkflowProcessorQueue {
         // Generated during a run rather than declared in a file, so it is not
         // in the repository; build it again from the declared parts.
         model = regenerateModel(modelId);
+      }
+      if (model == null) {
+        model = describeEarlierDynamic(modelId);
       }
       if (model == null) {
         LOG.log(Level.FINE, "Instance: [" + instance.getId()
@@ -528,6 +612,34 @@ public class WorkflowProcessorQueue {
     }
   }  
 
+  /** Builds the processor, and the instance, for one task of a workflow. */
+  private WorkflowProcessor buildTaskProcessor(WorkflowInstance inst,
+      WorkflowTask task, String workflowId) {
+    WorkflowInstance instance = new WorkflowInstance();
+    WorkflowState taskWorkflowState = lifecycle.getDefaultLifecycle()
+        .createState(
+            "Null",
+            "initial",
+            "Sub Task Workflow created by Workflow Processor Queue for workflow instance: "
+                + "[" + inst.getId() + "]");
+    instance.setState(taskWorkflowState);
+    instance.setPriority(inst.getPriority());
+    shareContext(inst, instance);
+    instance.setCurrentTaskId(task.getTaskId());
+    Graph taskGraph = new Graph();
+    taskGraph.setExecutionType("task");
+    taskGraph.setTask(task);
+    ParentChildWorkflow workflow = new ParentChildWorkflow(taskGraph);
+    workflow.setId(workflowId);
+    workflow.setName("Task Workflow-" + task.getTaskName());
+    workflow.getTasks().add(task);
+    workflow.getGraph().setTask(task);
+    instance.setParentChildWorkflow(workflow);
+    this.addToModelRepo(workflow);
+    persist(instance);
+    return fromWorkflowInstance(instance);
+  }
+
   private WorkflowProcessor fromWorkflowInstance(WorkflowInstance inst) {
     WorkflowProcessor processor = null;
     if (processorCache.containsKey(inst.getId())) {
@@ -546,6 +658,22 @@ public class WorkflowProcessorQueue {
       }
 
       if (isCompositeProcessor(inst)) {
+        EarlierDynamicWorkflows.Earlier earlier = earlierDynamic.find(inst
+            .getParentChildWorkflow().getId());
+        boolean resuming = earlier != null;
+        if (resuming && !earlier.isComplete()) {
+          // Finishing it could report a success it did not have, and nothing
+          // will ever say which tasks are missing.
+          LOG.log(Level.WARNING, "Instance: [" + inst.getId() + "] of dynamic "
+              + "workflow [" + inst.getParentChildWorkflow().getId() + "] was "
+              + "interrupted before all of its tasks were stored");
+          inst.setState(getLifecycle(inst.getParentChildWorkflow())
+              .createState("Failure", "done", "Interrupted before all of its "
+                  + "tasks were stored, so it cannot be finished."));
+          persist(inst);
+          return null;
+        }
+
         processor = getProcessorFromInstanceGraph(inst, lifecycle);
         WorkflowState processorState = getLifecycle(
             inst.getParentChildWorkflow()).createState(
@@ -554,7 +682,16 @@ public class WorkflowProcessorQueue {
             "Sequential Workflow instance with id: [" + inst.getId()
                 + "] loaded by processor queue.");
         inst.setState(processorState);
-        persist(inst);
+
+        // A dynamic workflow that was interrupted has instances already.
+        Map<String, Deque<String>> existing = resuming ? earlier
+            .getInstanceIds() : Collections.<String, Deque<String>> emptyMap();
+        if (!resuming) {
+          // Stored as Loaded until its tasks are stored too, which is how a
+          // run interrupted in between is recognised. One being resumed has
+          // them, and must not be taken for one that may not.
+          persist(inst);
+        }
 
         // handle its pre-conditions
         // Collected as they are built so that the tasks they guard can be
@@ -598,30 +735,13 @@ public class WorkflowProcessorQueue {
                 .getExecutionType());
         WorkflowProcessor previousTask = null;
         for (WorkflowTask task : inst.getParentChildWorkflow().getTasks()) {
-          WorkflowInstance instance = new WorkflowInstance();
-          WorkflowState taskWorkflowState = lifecycle.getDefaultLifecycle()
-              .createState(
-                  "Null",
-                  "initial",
-                  "Sub Task Workflow created by Workflow Processor Queue for workflow instance: "
-                      + "[" + inst.getId() + "]");
-          instance.setState(taskWorkflowState);
-          instance.setPriority(inst.getPriority());
-          shareContext(inst, instance);
-          instance.setCurrentTaskId(task.getTaskId());
-          Graph taskGraph = new Graph();
-          taskGraph.setExecutionType("task");
-          taskGraph.setTask(task);
-          ParentChildWorkflow workflow = new ParentChildWorkflow(taskGraph);
-          workflow.setId(generatedId(TASK_WORKFLOW,
-              inst.getParentChildWorkflow().getId(), task.getTaskId()));
-          workflow.setName("Task Workflow-" + task.getTaskName());
-          workflow.getTasks().add(task);
-          workflow.getGraph().setTask(task);
-          instance.setParentChildWorkflow(workflow);
-          this.addToModelRepo(workflow);
-          persist(instance);
-          WorkflowProcessor subProcessor = fromWorkflowInstance(instance);
+          String taskWorkflowId = generatedId(TASK_WORKFLOW, inst
+              .getParentChildWorkflow().getId(), task.getTaskId());
+          WorkflowProcessor subProcessor = takeBack(inst, existing,
+              taskWorkflowId);
+          if (subProcessor == null) {
+            subProcessor = buildTaskProcessor(inst, task, taskWorkflowId);
+          }
           processor.getSubProcessors().add(subProcessor);
           // What the workflow's conditions say applies to its tasks. The
           // check is already written -- TaskProcessor will not offer itself
@@ -635,8 +755,13 @@ public class WorkflowProcessorQueue {
               new Vector<WorkflowProcessor>(gatingConditions);
           for (Object taskCondObj : task.getConditions()) {
             WorkflowCondition taskCond = (WorkflowCondition) taskCondObj;
-            WorkflowProcessor condProcessor = buildConditionProcessor(inst,
-                taskCond, "task-cond-workflow");
+            WorkflowProcessor condProcessor = takeBack(inst, existing,
+                generatedId("task-cond-workflow", inst.getParentChildWorkflow()
+                    .getId(), taskCond.getConditionId()));
+            if (condProcessor == null) {
+              condProcessor = buildConditionProcessor(inst, taskCond,
+                  "task-cond-workflow");
+            }
             processor.getSubProcessors().add(condProcessor);
             condProcessor.getListeners().add(processor);
             taskGates.add(condProcessor);
@@ -666,9 +791,6 @@ public class WorkflowProcessorQueue {
           // recomputes from all its children when it reacts, so a lost
           // notification costs latency rather than correctness.
           subProcessor.getListeners().add(processor);
-          synchronized (processorCache) {
-            processorCache.put(instance.getId(), subProcessor);
-          }
         }
 
         // handle its post conditions
