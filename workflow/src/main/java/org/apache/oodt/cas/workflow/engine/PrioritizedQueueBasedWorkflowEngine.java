@@ -193,8 +193,11 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
   @Override
   public Workflow findWorkflow(String workflowId) throws RepositoryException {
     Workflow workflow = WorkflowEngine.super.findWorkflow(workflowId);
+    if (workflow == null) {
+      workflow = this.processorQueue.describeGenerated(workflowId);
+    }
     return workflow != null ? workflow : this.processorQueue
-        .describeGenerated(workflowId);
+        .describeEarlierDynamic(workflowId);
   }
 
   @Override
