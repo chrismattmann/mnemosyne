@@ -19,8 +19,6 @@
 package org.apache.oodt.cas.workflow.repository;
 
 //JDK imports
-import java.io.File;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +27,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.apache.oodt.cas.metadata.util.PathUtils;
+import org.apache.oodt.cas.resource.util.ConfigFileUris;
 import org.apache.oodt.cas.workflow.util.ConfiguredPaths;
 import org.apache.oodt.commons.io.DirectorySelector;
 
@@ -85,7 +84,7 @@ public class XMLWorkflowRepositoryFactory implements WorkflowRepositoryFactory {
             			DirectorySelector dirsel = new DirectorySelector(
             					Arrays.asList( 
             							new String[] {"events.xml", "tasks.xml", "conditions.xml"} ));
-            			workflowDirList.addAll( dirsel.traverseDir(new File(new URI(rootDir))) );
+            			workflowDirList.addAll( dirsel.traverseDir(ConfigFileUris.toFile(rootDir)) );
             			
             		} catch (URISyntaxException e) {
             			LOG.log(Level.WARNING, "URISyntaxException when traversing directory: "+rootDir);

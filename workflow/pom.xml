@@ -274,6 +274,8 @@ the License.
           <environmentVariables>
             <WORKFLOW_HOME>${project.basedir}</WORKFLOW_HOME>
             <OODT_PROJECT>primary</OODT_PROJECT>
+            <!-- Some tests resolve [HOME], which Windows does not set. -->
+            <HOME>${user.home}</HOME>
           </environmentVariables>
           <forkedProcessTimeoutInSeconds>0</forkedProcessTimeoutInSeconds>
           <redirectTestOutputToFile>true</redirectTestOutputToFile>

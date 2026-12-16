@@ -24,7 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds the files that <code>resource.properties</code> refers to.
+ * Finds the files that <code>resource.properties</code> and
+ * <code>workflow.properties</code> refer to.
  *
  * <p>
  * The settings are written <code>file://[RESMGR_HOME]/policy</code>, with the

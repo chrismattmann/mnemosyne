@@ -131,6 +131,9 @@ jobs:
       - name: Test resource manager
         run: mvn -B -pl resource test
 
+      - name: Test workflow manager
+        run: mvn -B -pl workflow test
+
       - name: Upload surefire reports
         if: failure()
         uses: actions/upload-artifact@v4
