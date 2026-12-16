@@ -71,6 +71,8 @@ public class TestTaskRefs extends TestCase {
     Workflow workflow = workflow(task("x-task"));
     workflow.setPreConditions(conditions("x"));
     assertRef("task", "x-task", resolve(workflow, "x-task"));
+    assertRef("condition", "x", resolve(workflow,
+        ConditionTaskInstance.reservedTaskIdFor("x")));
   }
 
   public void testGeneratedWorkflowListsTheStandIn() {
