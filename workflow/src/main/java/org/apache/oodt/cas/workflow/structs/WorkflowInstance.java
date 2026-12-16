@@ -98,6 +98,23 @@ public class WorkflowInstance {
   private String waitingOn;
 
   /**
+   * When the task named by {@link #timedTaskId} started and ended in this run.
+   *
+   * <p>
+   * Held here rather than on the {@link WorkflowTask}. Every run of a workflow
+   * shares the one definition its repository holds, so a time written there
+   * was every run's time; and a time read back before the definition had been
+   * looked up had no task to be written to and was dropped.
+   * </p>
+   */
+  private Date currentTaskStart;
+
+  private Date currentTaskEnd;
+
+  /** The task those times belong to, so the next one does not inherit them. */
+  private String timedTaskId;
+
+  /**
    * Default Constructor.
    * 
    */
@@ -439,10 +456,11 @@ public class WorkflowInstance {
    */
   @Deprecated
   public String getCurrentTaskEndDateTimeIsoStr() {
-    return this.getTaskById(currentTaskId) != null ? 
-        (this.getTaskById(currentTaskId).getEndDate() != null ? 
-            DateConvert.isoFormat(this.getTaskById(currentTaskId).getEndDate())
-        : null):null;
+    Date date = timesAreOfTheCurrentTask() ? this.currentTaskEnd : null;
+    if (date == null && this.getTaskById(currentTaskId) != null) {
+      date = this.getTaskById(currentTaskId).getEndDate();
+    }
+    return date != null ? DateConvert.isoFormat(date) : null;
   }
 
   /**
@@ -453,11 +471,15 @@ public class WorkflowInstance {
   public void setCurrentTaskEndDateTimeIsoStr(
       String currentTaskEndDateTimeIsoStr) {
     if (currentTaskEndDateTimeIsoStr != null
-        && !currentTaskEndDateTimeIsoStr.equals("") && 
-        this.getTaskById(currentTaskId) != null) {
+        && !currentTaskEndDateTimeIsoStr.equals("")
+        && currentTaskId != null) {
       try {
-        this.getTaskById(currentTaskId).
-          setEndDate(DateConvert.isoParse(currentTaskEndDateTimeIsoStr));
+        Date date = DateConvert.isoParse(currentTaskEndDateTimeIsoStr);
+        if (!timesAreOfTheCurrentTask()) {
+          this.timedTaskId = currentTaskId;
+          this.currentTaskStart = null;
+        }
+        this.currentTaskEnd = date;
       } catch (ParseException e) {
         logger.error("Error when parsing time: {}", e.getMessage());
         // fail silently besides this: it's just a setter
@@ -470,9 +492,11 @@ public class WorkflowInstance {
    */
   @Deprecated
   public String getCurrentTaskStartDateTimeIsoStr() {
-    return this.getTaskById(currentTaskId) != null ? 
-        (this.getTaskById(currentTaskId).getStartDate() != null ? DateConvert
-        .isoFormat(this.getTaskById(currentTaskId).getStartDate()) : null):null;
+    Date date = timesAreOfTheCurrentTask() ? this.currentTaskStart : null;
+    if (date == null && this.getTaskById(currentTaskId) != null) {
+      date = this.getTaskById(currentTaskId).getStartDate();
+    }
+    return date != null ? DateConvert.isoFormat(date) : null;
   }
 
   /**
@@ -483,11 +507,15 @@ public class WorkflowInstance {
   public void setCurrentTaskStartDateTimeIsoStr(
       String currentTaskStartDateTimeIsoStr) {
     if (currentTaskStartDateTimeIsoStr != null
-        && !currentTaskStartDateTimeIsoStr.equals("") && 
-        this.getTaskById(currentTaskId) != null) {
+        && !currentTaskStartDateTimeIsoStr.equals("")
+        && currentTaskId != null) {
       try {
-        this.getTaskById(currentTaskId).setStartDate(DateConvert
-            .isoParse(currentTaskStartDateTimeIsoStr));
+        Date date = DateConvert.isoParse(currentTaskStartDateTimeIsoStr);
+        if (!timesAreOfTheCurrentTask()) {
+          this.timedTaskId = currentTaskId;
+          this.currentTaskEnd = null;
+        }
+        this.currentTaskStart = date;
       } catch (ParseException e) {
         logger.error("Error when parsing time: {}", e.getMessage());
         // fail silently besides this: it's just a setter
@@ -576,6 +604,10 @@ public class WorkflowInstance {
   }
   
   
+  private boolean timesAreOfTheCurrentTask() {
+    return currentTaskId != null && currentTaskId.equals(timedTaskId);
+  }
+
   private WorkflowTask getTaskById(String taskId){
     if(this.workflow.getTasks() != null && 
         this.workflow.getTasks().size() > 0){

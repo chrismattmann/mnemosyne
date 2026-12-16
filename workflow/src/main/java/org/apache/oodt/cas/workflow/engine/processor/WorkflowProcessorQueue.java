@@ -169,6 +169,18 @@ public class WorkflowProcessorQueue {
    *         declared parts it refers to are not in the model repository
    */
   ParentChildWorkflow regenerateModel(String id) {
+    return regenerateModel(id, true);
+  }
+
+  /**
+   * As {@link #regenerateModel(String)}, for a caller that only wants to know
+   * what the workflow is: nothing is added to the model repository.
+   */
+  public ParentChildWorkflow describeGenerated(String id) {
+    return regenerateModel(id, false);
+  }
+
+  private ParentChildWorkflow regenerateModel(String id, boolean register) {
     if (id == null || modelRepo == null || !id.contains(ID_SEPARATOR)) {
       return null;
     }
@@ -203,7 +215,7 @@ public class WorkflowProcessorQueue {
         if (cond == null) {
           return null;
         }
-        WorkflowTask conditionTask = toConditionTask(cond);
+        WorkflowTask conditionTask = toConditionTask(cond, register);
         Graph condGraph = new Graph();
         condGraph.setExecutionType("condition");
         condGraph.setCond(cond);
@@ -801,7 +813,12 @@ public class WorkflowProcessorQueue {
     }
   }
   
-  private synchronized WorkflowTask toConditionTask(WorkflowCondition cond){    
+  private WorkflowTask toConditionTask(WorkflowCondition cond){
+    return toConditionTask(cond, true);
+  }
+
+  private synchronized WorkflowTask toConditionTask(WorkflowCondition cond,
+      boolean register){
     String taskId = ConditionTaskInstance.taskIdFor(cond.getConditionId()); // TODO: this is incompat with DataSourceWorkflowRepository
     WorkflowTask condTask = safeGetTaskById(taskId);
     if(condTask != null && !ConditionTaskInstance.isStandIn(condTask)) {
@@ -822,7 +839,9 @@ public class WorkflowProcessorQueue {
     // this one is a special one that will be removed by the ConditionTaskInstance class
     config.addConfigProperty("ConditionClassName", cond.getConditionInstanceClassName()); 
     condTask.setTaskConfig(config);
-    this.addTaskToModelRepo(condTask);
+    if(register) {
+      this.addTaskToModelRepo(condTask);
+    }
     return condTask;
   }
   

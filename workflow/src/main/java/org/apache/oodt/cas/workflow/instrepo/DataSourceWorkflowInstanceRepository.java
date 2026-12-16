@@ -155,7 +155,11 @@ public class DataSourceWorkflowInstanceRepository extends
             // quoteFields decided whether to wrap these in quotes for the SQL
             // literal. They are bound parameters now, so the driver decides
             // how to render them and adding quotes here would store them.
-            taskIdField = wInst.getWorkflow().getTasks().get(0).getTaskId();
+            // The task it is on. An instance that has not been given one yet is
+            // recorded as being on its first.
+            taskIdField = wInst.getCurrentTaskId() != null
+                    ? wInst.getCurrentTaskId()
+                    : wInst.getWorkflow().getTasks().get(0).getTaskId();
             workflowIdField = wInst.getWorkflow().getId();
 
             startWorkflowSql = "INSERT INTO workflow_instances "

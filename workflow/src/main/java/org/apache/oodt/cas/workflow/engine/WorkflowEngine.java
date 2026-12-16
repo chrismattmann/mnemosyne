@@ -21,8 +21,10 @@ import java.net.URL;
 
 //OODT imports
 import org.apache.oodt.cas.workflow.instrepo.WorkflowInstanceRepository;
+import org.apache.oodt.cas.workflow.lifecycle.WorkflowLifecycleStage;
 import org.apache.oodt.cas.workflow.repository.WorkflowRepository;
 import org.apache.oodt.cas.workflow.structs.exceptions.EngineException;
+import org.apache.oodt.cas.workflow.structs.exceptions.RepositoryException;
 import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
 import org.apache.oodt.cas.metadata.Metadata;
@@ -284,6 +286,38 @@ public interface WorkflowEngine {
      */
     default java.util.Map<String, String> getStatusCategories() {
         return java.util.Collections.emptyMap();
+    }
+
+    /**
+     * Finds the definition of a workflow an instance names.
+     *
+     * <p>
+     * An instance repository may keep no more of a workflow than its id. The
+     * queue-based engine also runs workflows of its own making, which are in
+     * no repository but can be described from their ids.
+     * </p>
+     *
+     * @param workflowId the workflow to find
+     * @return the workflow, or null if this engine cannot describe it
+     * @throws RepositoryException if the repository could not be read
+     */
+    default Workflow findWorkflow(String workflowId)
+            throws RepositoryException {
+        WorkflowRepository repository = getWorkflowRepository();
+        return repository == null || workflowId == null ? null
+                : repository.getWorkflowById(workflowId);
+    }
+
+    /**
+     * The lifecycle stage an instance's state belongs to. Declared by the
+     * lifecycle, so an instance repository need only keep the state's name.
+     *
+     * @param instance the instance to place
+     * @return the stage, or null if this engine has no lifecycle or the
+     *         lifecycle does not declare that state
+     */
+    default WorkflowLifecycleStage getLifecycleStage(WorkflowInstance instance) {
+        return null;
     }
 
 }

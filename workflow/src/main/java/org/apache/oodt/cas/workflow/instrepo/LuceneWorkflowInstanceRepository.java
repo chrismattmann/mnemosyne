@@ -90,6 +90,12 @@ public class LuceneWorkflowInstanceRepository extends
     private String idxFilePath = null;
 
     /* our log stream */
+    /**
+     * Marks the fields that hold post-conditions rather than pre-conditions.
+     * Not characters an id uses, so no task can be named into the clash.
+     */
+    private static final String POST = "|post";
+
     private static final Logger LOG = Logger
             .getLogger(LuceneWorkflowInstanceRepository.class.getName());
 
@@ -800,9 +806,21 @@ public class LuceneWorkflowInstanceRepository extends
         addTasksToDoc(doc, workflowInst.getWorkflow().getTasks());
         
         // store workflow conditions
-        addConditionsToDoc("workflow_condition_"+workflowInst.getWorkflow().getId(), 
-            workflowInst.getWorkflow().getConditions()
-            , doc);
+        Workflow workflow = workflowInst.getWorkflow();
+        addConditionsToDoc("workflow_condition_" + workflow.getId(),
+            workflow.getPreConditions(), doc);
+        addConditionsToDoc("workflow_condition_" + workflow.getId() + POST,
+            workflow.getPostConditions(), doc);
+        if (workflow.getPreConditionExecutionType() != null) {
+          doc.add(new Field("workflow_precondition_execution",
+              workflow.getPreConditionExecutionType(),
+              StringField.TYPE_STORED));
+        }
+        if (workflow.getPostConditionExecutionType() != null) {
+          doc.add(new Field("workflow_postcondition_execution",
+              workflow.getPostConditionExecutionType(),
+              StringField.TYPE_STORED));
+        }
 
         // add the default field (so that we can do a query for *)
         doc.add(new Field("myfield", "myvalue", StringField.TYPE_STORED));
@@ -843,8 +861,20 @@ public class LuceneWorkflowInstanceRepository extends
                 doc.add(new Field("task_class",
                     task.getTaskInstanceClassName(), StringField.TYPE_STORED));
 
-                addConditionsToDoc(task.getTaskId(), task.getConditions(), doc);
+                addConditionsToDoc(task.getTaskId(), task.getPreConditions(), doc);
+                addConditionsToDoc(task.getTaskId() + POST,
+                        task.getPostConditions(), doc);
+                addRequiredMetFieldsToDoc(task, doc);
                 addTaskConfigToDoc(task.getTaskId(), task.getTaskConfig(), doc);
+            }
+        }
+    }
+
+    private void addRequiredMetFieldsToDoc(WorkflowTask task, Document doc) {
+        if (task.getRequiredMetFields() != null) {
+            for (Object field : task.getRequiredMetFields()) {
+                doc.add(new Field(task.getTaskId() + "_required_met_field",
+                        (String) field, StringField.TYPE_STORED));
             }
         }
     }
@@ -867,8 +897,8 @@ public class LuceneWorkflowInstanceRepository extends
   private void addConditionsToDoc(String taskId, List conditionList,
       Document doc) {
     if (conditionList != null && conditionList.size() > 0) {
-        for (Object aConditionList : conditionList) {
-            WorkflowCondition cond = (WorkflowCondition) aConditionList;
+        for (int i = 0; i < conditionList.size(); i++) {
+            WorkflowCondition cond = (WorkflowCondition) conditionList.get(i);
             doc.add(new Field(taskId + "_condition_name", cond.getConditionName(),
                     StringField.TYPE_STORED));
             doc.add(new Field(taskId + "_condition_id", cond.getConditionId(),
@@ -881,6 +911,17 @@ public class LuceneWorkflowInstanceRepository extends
                 .getTimeoutSeconds()), StringField.TYPE_STORED));
             doc.add(new Field(taskId + "_condition_optional", String.valueOf(cond.isOptional()),
                     StringField.TYPE_STORED));
+            if (cond.getCondConfig() != null) {
+                // Numbered, so each condition gets its own properties back.
+                String config = taskId + "_condition_" + i + "_config_property_";
+                for (String name : cond.getCondConfig().getProperties()
+                        .stringPropertyNames()) {
+                    doc.add(new Field(config + "name", name,
+                            StringField.TYPE_STORED));
+                    doc.add(new Field(config + "value", cond.getCondConfig()
+                            .getProperty(name), StringField.TYPE_STORED));
+                }
+            }
         }
     }
   }
@@ -922,7 +963,14 @@ public class LuceneWorkflowInstanceRepository extends
         workflow.setId(doc.get("workflow_id"));
         workflow.setName(doc.get("workflow_name"));
         workflow.setTasks(toTasks(doc));
-        workflow.setConditions(toConditions("workflow_condition_" + workflow.getId(), doc));
+        workflow.setPreConditions(toConditions("workflow_condition_"
+                + workflow.getId(), doc));
+        workflow.setPostConditions(toConditions("workflow_condition_"
+                + workflow.getId() + POST, doc));
+        workflow.setPreConditionExecutionType(doc
+                .get("workflow_precondition_execution"));
+        workflow.setPostConditionExecutionType(doc
+                .get("workflow_postcondition_execution"));
         inst.setWorkflow(workflow);
 
         inst.setCurrentTaskStartDateTimeIsoStr(doc
@@ -977,7 +1025,13 @@ public class LuceneWorkflowInstanceRepository extends
             task.setTaskId(taskIds[i]);
             task.setTaskInstanceClassName(taskClasses[i]);
 
-            task.setConditions(toConditions(task.getTaskId(), doc));
+            // An index written before the two were told apart has them all
+            // under the first, so that is where they come back.
+            task.setPreConditions(toConditions(task.getTaskId(), doc));
+            task.setPostConditions(toConditions(task.getTaskId() + POST, doc));
+            task.setRequiredMetFields(new Vector<String>(java.util.Arrays
+                    .asList(doc.getValues(task.getTaskId()
+                            + "_required_met_field"))));
             task.setTaskConfig(toTaskConfig(task.getTaskId(), doc));
             taskList.add(task);
         }
@@ -1045,6 +1099,12 @@ public class LuceneWorkflowInstanceRepository extends
             }
             if(condOptionals != null){
               cond.setOptional(Boolean.valueOf(condOptionals[i]));
+            }
+            String config = taskId + "_condition_" + i + "_config_property_";
+            String[] propNames = doc.getValues(config + "name");
+            String[] propValues = doc.getValues(config + "value");
+            for (int j = 0; j < propNames.length && j < propValues.length; j++) {
+                cond.getCondConfig().addConfigProperty(propNames[j], propValues[j]);
             }
             condList.add(cond);
         }

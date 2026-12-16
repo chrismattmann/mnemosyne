@@ -37,6 +37,7 @@ import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
 import org.apache.oodt.cas.workflow.structs.exceptions.EngineException;
 import org.apache.oodt.cas.workflow.structs.exceptions.InstanceRepositoryException;
+import org.apache.oodt.cas.workflow.structs.exceptions.RepositoryException;
 
 import java.net.URL;
 import java.util.ArrayList;
@@ -187,6 +188,18 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
    */
   public WorkflowRepository getWorkflowRepository() {
     return this.modelRepo;
+  }
+
+  @Override
+  public Workflow findWorkflow(String workflowId) throws RepositoryException {
+    Workflow workflow = WorkflowEngine.super.findWorkflow(workflowId);
+    return workflow != null ? workflow : this.processorQueue
+        .describeGenerated(workflowId);
+  }
+
+  @Override
+  public WorkflowLifecycleStage getLifecycleStage(WorkflowInstance instance) {
+    return this.lifecycle == null ? null : this.lifecycle.getStage(instance);
   }
 
   /**
