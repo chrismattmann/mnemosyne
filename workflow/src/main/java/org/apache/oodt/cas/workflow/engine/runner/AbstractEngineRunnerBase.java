@@ -26,10 +26,12 @@ import org.apache.oodt.cas.workflow.lifecycle.WorkflowLifecycle;
 import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
 import org.apache.oodt.cas.workflow.structs.WorkflowTask;
 import org.apache.oodt.cas.workflow.structs.exceptions.InstanceRepositoryException;
+import org.apache.oodt.commons.util.DateConvert;
 
 import java.net.InetAddress;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.util.Date;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -130,6 +132,22 @@ public abstract class AbstractEngineRunnerBase extends EngineRunner
             instance.getParentChildWorkflow().getName());
       }
     }
+  }
+
+  /**
+   * Records that the instance's task is starting now, and is not over. A task
+   * being tried again is timed from this attempt.
+   */
+  protected void recordTaskStart(WorkflowInstance instance) {
+    instance.setCurrentTaskStartDateTimeIsoStr(DateConvert
+        .isoFormat(new Date()));
+    instance.setCurrentTaskEndDateTimeIsoStr(null);
+  }
+
+  /** Records that the instance's task is over, however it went. */
+  protected void recordTaskEnd(WorkflowInstance instance) {
+    instance.setCurrentTaskEndDateTimeIsoStr(DateConvert
+        .isoFormat(new Date()));
   }
 
   private String getHostname() {

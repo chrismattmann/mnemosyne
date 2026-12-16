@@ -517,8 +517,8 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
    */
   @Override
   public double getWallClockMinutes(String workflowInstId) {
-    // TODO Auto-generated method stub
-    return 0;
+    return ThreadPoolWorkflowEngine
+        .getWallClockMinutes(safeGetInstance(workflowInstId));
   }
 
   /*
@@ -529,8 +529,8 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
    */
   @Override
   public double getCurrentTaskWallClockMinutes(String workflowInstId) {
-    // TODO Auto-generated method stub
-    return 0;
+    return ThreadPoolWorkflowEngine
+        .getCurrentTaskWallClockMinutes(safeGetInstance(workflowInstId));
   }
 
   /*
@@ -555,6 +555,19 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
       LOG.log(Level.FINE, "No instance metadata for " + workflowInstId + ": "
           + e.getMessage());
       return new Metadata();
+    }
+  }
+
+  private WorkflowInstance safeGetInstance(String workflowInstId) {
+    if (workflowInstId == null) {
+      return null;
+    }
+    try {
+      return repo.getWorkflowInstanceById(workflowInstId);
+    } catch (InstanceRepositoryException e) {
+      LOG.log(Level.WARNING, "Unable to read instance " + workflowInstId + ": "
+          + e.getMessage());
+      return null;
     }
   }
 

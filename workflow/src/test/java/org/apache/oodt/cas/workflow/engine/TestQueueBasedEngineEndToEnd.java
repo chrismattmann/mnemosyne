@@ -594,6 +594,47 @@ public class TestQueueBasedEngineEndToEnd extends TestCase {
         RecordingTask.recorded().contains("after"));
   }
 
+  // ---- times -------------------------------------------------------------
+
+  /** Each task says when it ran, in the order the tasks ran. */
+  public void testEachTaskRecordsWhenItRan() throws Exception {
+    WorkflowInstance inst = engine.startWorkflow(
+        modelFor("urn:oodt:e2e:TwoStep"), new Metadata());
+    awaitRecorded(2);
+    assertEquals("done", awaitDoneCategory(inst.getId()));
+
+    WorkflowInstance first = instanceRunning("urn:oodt:e2e:First");
+    WorkflowInstance second = instanceRunning("urn:oodt:e2e:Second");
+    for (WorkflowInstance task : java.util.Arrays.asList(first, second)) {
+      assertNotNull(task.getCurrentTaskStartDateTimeIsoStr());
+      assertNotNull(task.getCurrentTaskEndDateTimeIsoStr());
+      assertFalse(time(task.getCurrentTaskEndDateTimeIsoStr()).before(
+          time(task.getCurrentTaskStartDateTimeIsoStr())));
+    }
+    assertFalse("the second task started before the first one ended",
+        time(second.getCurrentTaskStartDateTimeIsoStr()).before(
+            time(first.getCurrentTaskEndDateTimeIsoStr())));
+
+    assertTrue(engine.getWallClockMinutes(inst.getId()) > 0.0);
+    assertEquals(0.0, engine.getWallClockMinutes("no such instance"), 0.0);
+  }
+
+  private static java.util.Date time(String iso) throws Exception {
+    return org.apache.oodt.commons.util.DateConvert.isoParse(iso);
+  }
+
+  /** The instance the engine made to run one task. */
+  private WorkflowInstance instanceRunning(String taskId) throws Exception {
+    for (Object o : instanceRepo.getWorkflowInstances()) {
+      WorkflowInstance inst = (WorkflowInstance) o;
+      if (inst.getWorkflow().getId().endsWith("|" + taskId)) {
+        return inst;
+      }
+    }
+    fail("no instance ran " + taskId);
+    return null;
+  }
+
   // ---- helpers -----------------------------------------------------------
 
   private Workflow modelFor(String id) throws Exception {

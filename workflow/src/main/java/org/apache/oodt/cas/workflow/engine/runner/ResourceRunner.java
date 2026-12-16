@@ -165,6 +165,7 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
     // locally failed remotely with "Must specify WorkflowInstId" from
     // PGETaskInstance -- which is most of what a deployment runs.
     stampTaskMetadata(taskProcessor, workflowTask);
+    forgetLastAttempt(taskProcessor.getWorkflowInstance());
 
     TaskJobInput in = new TaskJobInput();
     in.setDynMetadata(taskProcessor.getWorkflowInstance().getSharedContext());
@@ -283,8 +284,16 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
     WorkflowLifecycle lifecycle = getLifecycle(taskProcessor);
     WorkflowState state = lifecycle.createState("Executing", "running",
         "Resource manager job: [" + jobId + "] placed on a node");
+    // What is about to be saved is this runner's copy, so it takes on the start
+    // the node has recorded first. A node that has not got that far yet writes
+    // its own over this one.
+    WorkflowInstance instance = taskProcessor.getWorkflowInstance();
+    adoptTimesWrittenByTheNode(instance);
+    if (isBlank(instance.getCurrentTaskStartDateTimeIsoStr())) {
+      recordTaskStart(instance);
+    }
     taskProcessor.setState(state);
-    persist(taskProcessor.getWorkflowInstance());
+    persist(instance);
   }
 
   /**
@@ -357,6 +366,7 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
    */
   private void completeTask(TaskProcessor taskProcessor, String msg) {
     adoptMetadataWrittenByTheNode(taskProcessor);
+    settleTimes(taskProcessor.getWorkflowInstance());
     WorkflowLifecycle lifecycle = getLifecycle(taskProcessor);
     WorkflowState state = lifecycle.createState("ExecutionComplete",
         "transition", msg);
@@ -404,6 +414,60 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
       LOG.log(Level.WARNING, "Unable to read back the metadata written by the "
           + "node for instance [" + mine.getId() + "]: " + e.getMessage(), e);
     }
+  }
+
+  /**
+   * Take back the start and end the node recorded for the task. Left alone if
+   * they cannot be read, or if the node recorded none.
+   */
+  private void adoptTimesWrittenByTheNode(WorkflowInstance mine) {
+    if (instRep == null || mine.getId() == null) {
+      return;
+    }
+    try {
+      WorkflowInstance stored = instRep.getWorkflowInstanceById(mine.getId());
+      if (stored == null
+          || isBlank(stored.getCurrentTaskStartDateTimeIsoStr())) {
+        return;
+      }
+      String start = stored.getCurrentTaskStartDateTimeIsoStr();
+      String end = stored.getCurrentTaskEndDateTimeIsoStr();
+      mine.setCurrentTaskStartDateTimeIsoStr(start);
+      mine.setCurrentTaskEndDateTimeIsoStr(end);
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Unable to read back the task times written by "
+          + "the node for instance [" + mine.getId() + "]: " + e.getMessage(),
+          e);
+    }
+  }
+
+  /**
+   * The times of a task that is over. A node records no end for a task that
+   * failed or that it did not live to finish, so that one ends when this
+   * runner learns of it. One that never started has neither.
+   */
+  private void settleTimes(WorkflowInstance instance) {
+    adoptTimesWrittenByTheNode(instance);
+    if (!isBlank(instance.getCurrentTaskStartDateTimeIsoStr())
+        && isBlank(instance.getCurrentTaskEndDateTimeIsoStr())) {
+      recordTaskEnd(instance);
+    }
+  }
+
+  /**
+   * Clears the times of an earlier attempt, here and where they are stored, so
+   * that they are not taken for what the next node writes.
+   */
+  private void forgetLastAttempt(WorkflowInstance instance) {
+    if (!isBlank(instance.getCurrentTaskStartDateTimeIsoStr())) {
+      instance.setCurrentTaskStartDateTimeIsoStr(null);
+      instance.setCurrentTaskEndDateTimeIsoStr(null);
+      persist(instance);
+    }
+  }
+
+  private static boolean isBlank(String time) {
+    return time == null || time.equals("");
   }
 
   /**
@@ -481,6 +545,7 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
   private void failTask(TaskProcessor taskProcessor, WorkflowTask task,
       String msg) {
     LOG.log(Level.WARNING, msg);
+    settleTimes(taskProcessor.getWorkflowInstance());
     // The task decides whether this is the end of it. A task with retries
     // configured goes back in the queue instead, where the scheduler may well
     // place it on a different node -- which is the whole point of retrying
