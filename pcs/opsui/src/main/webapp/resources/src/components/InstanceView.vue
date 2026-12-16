@@ -41,10 +41,10 @@
           <tr>
             <th>{{ finished ? 'Last task' : 'Current task' }}</th>
             <td>
-              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-task', inst.currentTaskId)">
+              <a v-if="currentTaskRef(inst)" href="#" @click.prevent="$emit('open-task', currentTaskRef(inst))">
                 {{ inst.currentTaskName || inst.currentTaskId }}
               </a>
-              <span v-else>—</span>
+              <span v-else>{{ inst.currentTaskName || inst.currentTaskId || '—' }}</span>
             </td>
           </tr>
           <tr><th>Started</th><td>{{ inst.startDateTime || '—' }}</td></tr>
@@ -72,7 +72,7 @@
         :name="inst.workflowName"
         :current-task-id="inst.currentTaskId"
         :status="inst.status"
-        @open-task="$emit('open-task', $event)"/>
+        @open-task="$emit('open-task', listedTaskRef($event))"/>
     </article>
 
     <article class="card">
@@ -110,6 +110,7 @@
       <h3>Instance metadata</h3>
       <MetadataTable
         :metadata="metadata"
+        :task-refs="inst.metadataTaskRefs || {}"
         empty="No metadata on this instance."
         @open-instance="$emit('open-instance', $event)"
         @open-workflow="$emit('open-workflow', $event)"
@@ -125,6 +126,7 @@ import { computed } from 'vue'
 import MetadataTable from './MetadataTable.vue'
 import WorkflowGraph from './WorkflowGraph.vue'
 import { formatWallClock, wallClockMs } from '../sort.js'
+import { currentTaskRef, listedTaskRef } from '../taskRef.js'
 import { instanceAbandoned, instanceFinished } from '../workflowGraph.js'
 import { progressLabel as formatProgress, progressPct as pctProgress } from '../pgeProgress.js'
 
@@ -142,6 +144,8 @@ export default {
     return {
       inst,
       metadata,
+      currentTaskRef,
+      listedTaskRef,
       tasks: computed(() => inst.value.tasks || []),
       products: computed(() => inst.value.products || []),
       productType(product) {

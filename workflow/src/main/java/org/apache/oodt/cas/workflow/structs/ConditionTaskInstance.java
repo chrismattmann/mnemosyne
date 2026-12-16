@@ -47,6 +47,45 @@ import java.util.logging.Logger;
  */
 public class ConditionTaskInstance implements WorkflowTaskInstance {
 
+  private static final String TASK_ID_SUFFIX = "-task";
+
+  /**
+   * The id of the task the engine synthesises to evaluate a condition.
+   *
+   * @param conditionId
+   *          The condition's own id.
+   * @return The id its stand-in task runs under.
+   */
+  public static String taskIdFor(String conditionId) {
+    return conditionId + TASK_ID_SUFFIX;
+  }
+
+  /**
+   * The condition a stand-in task id was made from. Only meaningful for an id
+   * known to belong to a stand-in: a task somebody defined may end the same
+   * way, so the answer has to be checked against something other than the id.
+   *
+   * @param taskId
+   *          The id of a stand-in task.
+   * @return The condition's id, or null if no stand-in is named this way.
+   */
+  public static String conditionIdFor(String taskId) {
+    if (taskId == null || !taskId.endsWith(TASK_ID_SUFFIX)
+        || taskId.length() == TASK_ID_SUFFIX.length()) {
+      return null;
+    }
+    return taskId.substring(0, taskId.length() - TASK_ID_SUFFIX.length());
+  }
+
+  /**
+   * Whether a task is a stand-in for a condition rather than one a workflow
+   * defines.
+   */
+  public static boolean isStandIn(WorkflowTask task) {
+    return task != null && ConditionTaskInstance.class.getName().equals(
+        task.getTaskInstanceClassName());
+  }
+
   private static final Logger LOG = Logger
       .getLogger(ConditionTaskInstance.class.getName());
 

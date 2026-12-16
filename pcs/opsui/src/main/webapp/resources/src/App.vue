@@ -50,11 +50,11 @@
     <SearchView v-else-if="route.view === 'search'" :payload="searchPayload" :loading="loading" @query="openSearch" @open="openProduct" @open-type="openType" @back="go({ view: 'catalog' })"/>
     <TypeView v-else-if="route.view === 'type'" :payload="typePayload" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @more="openTypeMore" @refresh="refreshType" @open="openProduct" @back="go({ view: 'catalog' })"/>
     <ProductView v-else-if="route.view === 'product'" :payload="productPayload" :pedigree="pedigree" :loading="loading" @open-type="openType" @open-instance="openInstance" @open-workflow="openWorkflow" @open-task="openTask" @open-product="openProduct" @back="go({ view: 'catalog' })"/>
-    <InstancesView v-else-if="route.view === 'instances'" :payload="instancePayload" :workflows="workflows" :statuses="lifecycleStatuses" :status="route.status || 'ALL'" :workflow="route.workflow || ''" :since="route.since || ''" :sort="route.sort || ''" :dir="route.dir || 'asc'" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @status="openInstances" @page="openInstancesPage" @filter-workflow="setInstanceWorkflow" @filter-since="setInstanceSince" @sort="setInstanceSort" @open-workflow="openWorkflow" @open-task="openTaskFromInstanceRow" @open-instance="openInstance" @open-product="openProduct"/>
-    <InstanceView v-else-if="route.view === 'instance'" :payload="instanceDetail" :loading="loading" @open-workflow="openWorkflow" @open-task="openTaskFromInstance" @open-instance="openInstance" @open-type="openType" @open-product="openProduct" @back="backFromInstance"/>
+    <InstancesView v-else-if="route.view === 'instances'" :payload="instancePayload" :workflows="workflows" :statuses="lifecycleStatuses" :status="route.status || 'ALL'" :workflow="route.workflow || ''" :since="route.since || ''" :sort="route.sort || ''" :dir="route.dir || 'asc'" :loading="loading" :refreshed-at="refreshedAt" :stale="stale" @status="openInstances" @page="openInstancesPage" @filter-workflow="setInstanceWorkflow" @filter-since="setInstanceSince" @sort="setInstanceSort" @open-workflow="openWorkflow" @open-task="openTaskRef" @open-instance="openInstance" @open-product="openProduct"/>
+    <InstanceView v-else-if="route.view === 'instance'" :payload="instanceDetail" :loading="loading" @open-workflow="openWorkflow" @open-task="openTaskRefFromInstance" @open-instance="openInstance" @open-type="openType" @open-product="openProduct" @back="backFromInstance"/>
     <ResourcesView v-else-if="route.view === 'resources'" :payload="resourcePayload" :stubs="resourceStubs" :loading="loading"/>
     <WorkflowsView v-else-if="route.view === 'workflows'" :workflows="workflows" :loading="loading" @open="openWorkflow"/>
-    <WorkflowView v-else-if="route.view === 'workflow'" :payload="workflowPayload" :loading="loading" @open-task="openTaskFromWorkflow" @open-condition="openConditionFromWorkflow" @open-instance="openInstance" @open-product="openProduct" @back="go({ view: 'workflows' })"/>
+    <WorkflowView v-else-if="route.view === 'workflow'" :payload="workflowPayload" :loading="loading" @open-task="openTaskRefFromWorkflow" @open-condition="openConditionFromWorkflow" @open-instance="openInstance" @open-product="openProduct" @back="go({ view: 'workflows' })"/>
     <TaskView v-else-if="route.view === 'task'" :payload="taskPayload" :back-label="route.workflowId ? 'Workflow' : 'Workflows'" :loading="loading" @open-condition="openConditionFromTask" @back="backFromTask"/>
     <ConditionView v-else-if="route.view === 'condition'" :payload="conditionPayload" :back-label="route.taskId ? 'Task' : (route.workflowId ? 'Workflow' : 'Workflows')" :loading="loading" @back="backFromCondition"/>
 
@@ -404,17 +404,31 @@ export default {
       })
     }
 
-    function openTaskFromWorkflow(id) {
-      openTask(id, route.value.id)
+    // The engine runs a condition as a task, so what is listed as a task may
+    // be a condition. A ref (see taskRef.js) says which one to open.
+    function openTaskRef(ref, workflowId) {
+      if (!ref) {
+        return
+      }
+      if (ref.kind === 'condition') {
+        go({
+          view: 'condition',
+          id: ref.id,
+          taskId: '',
+          workflowId: workflowId || ''
+        })
+        return
+      }
+      openTask(ref.id, workflowId)
     }
 
-    function openTaskFromInstance(id) {
+    function openTaskRefFromWorkflow(ref) {
+      openTaskRef(ref, route.value.id)
+    }
+
+    function openTaskRefFromInstance(ref) {
       const inst = instanceDetail.value && instanceDetail.value.instance
-      openTask(id, (inst && inst.workflowId) || '')
-    }
-
-    function openTaskFromInstanceRow(id, workflowId) {
-      openTask(id, workflowId)
+      openTaskRef(ref, (inst && inst.workflowId) || '')
     }
 
     function openCondition(id) {
@@ -658,7 +672,7 @@ export default {
       route, loading, error, health, refreshedAt, stale, types, lifecycleStatuses, catalogUnavailable, typePayload, productPayload,
       pedigree, instancePayload, instanceDetail, workflows, workflowPayload, taskPayload,
       conditionPayload, configPayload, searchPayload, resourcePayload, resourceStubs, go, openType, openTypePage, openTypeMore, refreshType, openProduct,
-      openProductByPath, openLatestFile, openInstances, openInstancesPage, setInstanceWorkflow, setInstanceSince, setInstanceSort, backFromInstance, openInstance, openWorkflow, openTask, openTaskFromWorkflow, openTaskFromInstance, openTaskFromInstanceRow, openCondition, openConditionFromTask, openConditionFromWorkflow, backFromTask, backFromCondition, openConfig, openSearch
+      openProductByPath, openLatestFile, openInstances, openInstancesPage, setInstanceWorkflow, setInstanceSince, setInstanceSort, backFromInstance, openInstance, openWorkflow, openTask, openTaskRef, openTaskRefFromWorkflow, openTaskRefFromInstance, openCondition, openConditionFromTask, openConditionFromWorkflow, backFromTask, backFromCondition, openConfig, openSearch
     }
   }
 }

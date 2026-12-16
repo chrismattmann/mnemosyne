@@ -74,7 +74,7 @@
           empty="No metadata."
           @open-instance="$emit('open-instance', $event)"
           @open-workflow="$emit('open-workflow', $event)"
-          @open-task="$emit('open-task', $event)"
+          @open-task="$emit('open-task', $event.id)"
           @open-type="$emit('open-type', $event)"
           @open-product="$emit('open-product', $event)"/>
       </article>

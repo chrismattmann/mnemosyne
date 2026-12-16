@@ -26,7 +26,7 @@
         <td class="break">
           <template v-for="(item, i) in values(key)" :key="key + '-' + i">
             <span v-if="i">, </span>
-            <a v-if="kind(key)" href="#" @click.prevent="open(key, item)">{{ item }}</a>
+            <a v-if="linked(key, item)" href="#" @click.prevent="open(key, item)">{{ item }}</a>
             <span v-else>{{ item }}</span>
           </template>
         </td>
@@ -38,11 +38,13 @@
 <script>
 import { computed } from 'vue'
 import { classifyMetKey, metValues } from '../metLinks.js'
+import { metadataTaskRef } from '../taskRef.js'
 
 export default {
   name: 'MetadataTable',
   props: {
     metadata: { type: Object, default: () => ({}) },
+    taskRefs: { type: Object, default: null },
     empty: { type: String, default: 'No metadata.' }
   },
   emits: ['open-instance', 'open-workflow', 'open-task', 'open-type', 'open-product'],
@@ -54,6 +56,11 @@ export default {
     function values(key) {
       return metValues((props.metadata || {})[key])
     }
+    function linked(key, item) {
+      const target = kind(key)
+      return target === 'task'
+        ? Boolean(metadataTaskRef(props.taskRefs, item)) : Boolean(target)
+    }
     function open(key, item) {
       const target = kind(key)
       if (target === 'instance') {
@@ -61,14 +68,14 @@ export default {
       } else if (target === 'workflow') {
         emit('open-workflow', item)
       } else if (target === 'task') {
-        emit('open-task', item)
+        emit('open-task', metadataTaskRef(props.taskRefs, item))
       } else if (target === 'type') {
         emit('open-type', item)
       } else if (target === 'product') {
         emit('open-product', item)
       }
     }
-    return { keys, kind, values, open }
+    return { keys, linked, values, open }
   }
 }
 </script>

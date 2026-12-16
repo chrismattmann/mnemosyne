@@ -22,7 +22,7 @@
     <p v-if="loading && !workflow.id" class="empty">Loading workflow…</p>
     <article class="card">
       <h3>Description</h3>
-      <WorkflowGraph :tasks="tasks" :name="workflow.name" @open-task="$emit('open-task', $event)"/>
+      <WorkflowGraph :tasks="tasks" :name="workflow.name" @open-task="$emit('open-task', listedTaskRef($event))"/>
       <p v-if="!tasks.length" class="empty">No tasks on this workflow.</p>
     </article>
     <article class="card">
@@ -41,7 +41,7 @@
           <tr v-for="(task, i) in tasks" :key="task.id || i">
             <td>{{ i + 1 }}</td>
             <td>
-              <a v-if="task.id" href="#" @click.prevent="$emit('open-task', task.id)">{{ task.name }}</a>
+              <a v-if="task.id" href="#" @click.prevent="$emit('open-task', listedTaskRef(task))">{{ task.name }}</a>
               <span v-else>{{ task.name }}</span>
             </td>
             <td class="mono">{{ task.id }}</td>
@@ -114,10 +114,10 @@
               <span v-else>—</span>
             </td>
             <td>
-              <a v-if="inst.currentTaskId" href="#" @click.prevent="$emit('open-task', inst.currentTaskId)">
+              <a v-if="currentTaskRef(inst)" href="#" @click.prevent="$emit('open-task', currentTaskRef(inst))">
                 {{ inst.currentTaskName || inst.currentTaskId }}
               </a>
-              <span v-else>—</span>
+              <span v-else>{{ inst.currentTaskName || inst.currentTaskId || '—' }}</span>
             </td>
             <td>{{ inst.startDateTime || '—' }}</td>
             <td>{{ inst.endDateTime || '—' }}</td>
@@ -132,6 +132,7 @@
 <script>
 import { computed } from 'vue'
 import WorkflowGraph from './WorkflowGraph.vue'
+import { currentTaskRef, listedTaskRef } from '../taskRef.js'
 
 export default {
   name: 'WorkflowView',
@@ -146,6 +147,8 @@ export default {
     const page = computed(() => (props.payload && props.payload.page) || {})
     return {
       workflow,
+      currentTaskRef,
+      listedTaskRef,
       tasks: computed(() => workflow.value.tasks || []),
       preConditions: computed(() => workflow.value.preConditions || []),
       postConditions: computed(() => workflow.value.postConditions || []),
