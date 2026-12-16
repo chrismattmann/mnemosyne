@@ -214,14 +214,9 @@ public class TestTaskTimes extends TestCase {
     long deadline = System.currentTimeMillis() + 30000;
     String last = null;
     while (System.currentTimeMillis() < deadline) {
-      // The index takes an instance out and puts it back to update it, so a
-      // read in between finds nothing.
-      WorkflowInstance current = stored();
-      if (current != null) {
-        last = current.getState().getName();
-        if (name.equals(last)) {
-          return;
-        }
+      last = stored().getState().getName();
+      if (name.equals(last)) {
+        return;
       }
       Thread.sleep(50);
     }

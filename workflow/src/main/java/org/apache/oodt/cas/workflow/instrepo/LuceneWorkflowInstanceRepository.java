@@ -214,7 +214,7 @@ public class LuceneWorkflowInstanceRepository extends
         UUID uuid = UUIDGenerator.getInstance().generateTimeBasedUUID();
         wInst.setId(uuid.toString());
 
-        addWorkflowInstanceToCatalog(wInst);
+        writeWorkflowInstanceToCatalog(wInst);
 
     }
 
@@ -236,8 +236,8 @@ public class LuceneWorkflowInstanceRepository extends
      */
     public synchronized void updateWorkflowInstance(WorkflowInstance wInst)
             throws InstanceRepositoryException {
-        // This is remove plus add, so an id the repository has never seen was
-        // silently created by an update. The Memory repository logs and
+        // Writing the document would create an id the repository has never
+        // seen, so check for it first. The Memory repository logs and
         // returns; the DataSource one updates nothing. A stale status update
         // should not resurrect a workflow nobody is running.
         if (wInst.getId() != null && getWorkflowInstanceById(wInst.getId()) == null) {
@@ -245,8 +245,7 @@ public class LuceneWorkflowInstanceRepository extends
                     + wInst.getId() + "]: ignoring");
             return;
         }
-        removeWorkflowInstanceDocument(wInst);
-        addWorkflowInstanceToCatalog(wInst);
+        writeWorkflowInstanceToCatalog(wInst);
     }
 
     /*
@@ -672,7 +671,12 @@ public class LuceneWorkflowInstanceRepository extends
         }
     }
 
-    private synchronized void addWorkflowInstanceToCatalog(
+    /**
+     * Stores the instance, replacing the document it already has, if any. The
+     * old document goes and the new one arrives in the same commit, so a
+     * reader always finds one or the other.
+     */
+    private synchronized void writeWorkflowInstanceToCatalog(
             WorkflowInstance wInst) throws InstanceRepositoryException {
         IndexWriter writer = null;
 
@@ -686,7 +690,11 @@ public class LuceneWorkflowInstanceRepository extends
 
             writer = new IndexWriter(indexDir, config);
             Document doc = toDoc(wInst);
-            writer.addDocument(doc);
+            writer.updateDocument(new Term("workflow_inst_id", wInst.getId()),
+                    doc);
+            // Here rather than left to close() below, which only logs, so a
+            // caller whose instance was not stored is told.
+            writer.commit();
         } catch (IOException e) {
             // With the cause attached. Without it a LockObtainFailedException
             // -- another writer already has this index -- reads as an
