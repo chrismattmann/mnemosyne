@@ -952,6 +952,25 @@ public class WorkflowProcessorQueue {
     }
   }
   
+  /**
+   * Describes the task that stands in for a condition, whether or not this
+   * queue has run it. Nothing is added to the model repository.
+   *
+   * @return the task, or null if no condition's stand-in goes by this id
+   */
+  public WorkflowTask describeStandIn(String taskId) throws RepositoryException {
+    String conditionId = ConditionTaskInstance.conditionIdFor(taskId);
+    if (conditionId == null || modelRepo == null) {
+      return null;
+    }
+    WorkflowCondition cond = modelRepo.getWorkflowConditionById(conditionId);
+    if (cond == null) {
+      return null;
+    }
+    WorkflowTask standIn = toConditionTask(cond, false);
+    return taskId.equals(standIn.getTaskId()) ? standIn : null;
+  }
+
   private WorkflowTask toConditionTask(WorkflowCondition cond){
     return toConditionTask(cond, true);
   }

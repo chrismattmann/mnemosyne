@@ -27,6 +27,7 @@ import org.apache.oodt.cas.workflow.structs.exceptions.EngineException;
 import org.apache.oodt.cas.workflow.structs.exceptions.RepositoryException;
 import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
+import org.apache.oodt.cas.workflow.structs.WorkflowTask;
 import org.apache.oodt.cas.metadata.Metadata;
 
 /**
@@ -306,6 +307,18 @@ public interface WorkflowEngine {
         WorkflowRepository repository = getWorkflowRepository();
         return repository == null || workflowId == null ? null
                 : repository.getWorkflowById(workflowId);
+    }
+
+    /**
+     * Finds a task an instance names that is in no repository because the
+     * engine made it.
+     *
+     * @param taskId the task to find
+     * @return the task, or null if it is not one this engine makes
+     * @throws RepositoryException if the repository could not be read
+     */
+    default WorkflowTask findTask(String taskId) throws RepositoryException {
+        return null;
     }
 
     /**

@@ -746,6 +746,10 @@ public class AvroRpcWorkflowManager implements WorkflowManager,org.apache.oodt.c
     public AvroWorkflowTask getTaskById(String taskId) throws AvroRemoteException {
         try {
             WorkflowTask t = repo.getWorkflowTaskById(taskId);
+            if (t == null) {
+                // One the engine made for a run, which an instance may name.
+                t = engine.findTask(taskId);
+            }
             return AvroTypeFactory.getAvroWorkflowTask(t);
         } catch (Exception e) {
             logger.error("Error when getting task by ID: {} - {}", taskId, e.getMessage());
