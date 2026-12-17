@@ -35,6 +35,7 @@ import org.apache.oodt.cas.workflow.structs.Priority;
 import org.apache.oodt.cas.workflow.structs.PrioritySorter;
 import org.apache.oodt.cas.workflow.structs.Workflow;
 import org.apache.oodt.cas.workflow.structs.WorkflowInstance;
+import org.apache.oodt.cas.workflow.structs.WorkflowTask;
 import org.apache.oodt.cas.workflow.structs.exceptions.EngineException;
 import org.apache.oodt.cas.workflow.structs.exceptions.InstanceRepositoryException;
 import org.apache.oodt.cas.workflow.structs.exceptions.RepositoryException;
@@ -198,6 +199,11 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
     }
     return workflow != null ? workflow : this.processorQueue
         .describeEarlierDynamic(workflowId);
+  }
+
+  @Override
+  public WorkflowTask findTask(String taskId) throws RepositoryException {
+    return this.processorQueue.describeStandIn(taskId);
   }
 
   @Override

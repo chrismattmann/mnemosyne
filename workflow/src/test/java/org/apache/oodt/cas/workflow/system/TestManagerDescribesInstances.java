@@ -34,6 +34,8 @@ import org.apache.oodt.cas.workflow.engine.GateCondition;
 import org.apache.oodt.cas.workflow.engine.RecordingTask;
 import org.apache.oodt.cas.workflow.struct.avrotypes.AvroWorkflow;
 import org.apache.oodt.cas.workflow.struct.avrotypes.AvroWorkflowInstance;
+import org.apache.oodt.cas.workflow.struct.avrotypes.AvroWorkflowTask;
+import org.apache.oodt.cas.workflow.structs.ConditionTaskInstance;
 
 /**
  * What the manager says about an instance does not depend on which instance
@@ -116,6 +118,44 @@ public class TestManagerDescribesInstances extends TestCase {
         "org.apache.oodt.cas.workflow.instanceRep.lucene.idxPath", Files
             .createTempDirectory("winst-manager").toFile().getAbsolutePath());
     checkWhatTheManagerSays();
+  }
+
+  /**
+   * An instance of a condition names the task that stands in for it, which is
+   * in no file. It can be looked up by the manager that ran it or a later one.
+   */
+  public void testTheTaskThatStandsInForACondition() throws Exception {
+    System.setProperty("workflow.engine.instanceRep.factory", REPO
+        + "MemoryWorkflowInstanceRepositoryFactory");
+    startManager();
+
+    assertStandsIn("urn:oodt:e2e:Gate-task", "Gate Task");
+    // A workflow defines a task by this name, so the stand-in has another.
+    assertEquals(RecordingTask.class.getName(), this.manager.getTaskById(
+        "urn:oodt:e2e:Clash-task").getTaskInstanceClassName());
+    assertStandsIn("oodt-condition:urn:oodt:e2e:Clash-task", "Clash Task");
+
+    assertNoTask("urn:oodt:e2e:NoSuchCondition-task");
+    assertNoTask("urn:oodt:e2e:Gate");
+    // Not what the stand-in for this one is called.
+    assertNoTask("oodt-condition:urn:oodt:e2e:Gate-task");
+  }
+
+  private void assertStandsIn(String taskId, String name) throws Exception {
+    AvroWorkflowTask task = this.manager.getTaskById(taskId);
+    assertEquals(taskId, task.getTaskId());
+    assertEquals(name, task.getTaskName());
+    assertEquals(ConditionTaskInstance.class.getName(), task
+        .getTaskInstanceClassName());
+  }
+
+  private void assertNoTask(String taskId) {
+    try {
+      this.manager.getTaskById(taskId);
+    } catch (Exception expected) {
+      return;
+    }
+    fail("there is no task " + taskId);
   }
 
   private void checkWhatTheManagerSays() throws Exception {
