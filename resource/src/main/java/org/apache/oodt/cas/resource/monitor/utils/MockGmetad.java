@@ -46,6 +46,13 @@ public class MockGmetad implements Runnable {
 
     private volatile ServerSocket serverSocket;
 
+    /**
+     * @param socket
+     *          The port to listen on, or 0 for any that is free: see
+     *          {@link #getPort()}.
+     * @param filePath
+     *          The XML to answer every connection with.
+     */
     public MockGmetad(int socket, String filePath){
         this.socket = socket;
         this.fakeXMLDump = new File(filePath);
@@ -62,15 +69,23 @@ public class MockGmetad implements Runnable {
      *
      * @param timeoutMillis
      *          How long to wait.
-     * @return True if the server is listening.
+     * @return True if the server is listening, false if it is not yet or
+     *         could not.
      */
     public boolean awaitListening(long timeoutMillis) {
         try {
-            return listening.await(timeoutMillis, TimeUnit.MILLISECONDS);
+            return listening.await(timeoutMillis, TimeUnit.MILLISECONDS)
+                && serverSocket != null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+    /** The port this is listening on, once {@link #awaitListening} is true. */
+    public int getPort() {
+        ServerSocket bound = this.serverSocket;
+        return bound != null ? bound.getLocalPort() : socket;
     }
 
     /**
