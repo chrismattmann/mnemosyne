@@ -32,6 +32,8 @@ import java.net.InetAddress;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.Date;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -170,6 +172,25 @@ public abstract class AbstractEngineRunnerBase extends EngineRunner
       return taskProcessor.getWorkflowInstance().getParentChildWorkflow()
                           .getTasks().get(0);
     }
+  }
+
+  /** How long to let what is being saved be saved when shutting down. */
+  private static final long SHUTDOWN_WAIT_SECONDS = 10;
+
+  /**
+   * Lets an executor that takes no more work finish what it has, and
+   * interrupts it if that takes too long.
+   */
+  protected static void finish(ExecutorService executor) {
+    executor.shutdown();
+    try {
+      if (executor.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        return;
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    executor.shutdownNow();
   }
 
   protected WorkflowLifecycle getLifecycle(TaskProcessor taskProcessor) {
