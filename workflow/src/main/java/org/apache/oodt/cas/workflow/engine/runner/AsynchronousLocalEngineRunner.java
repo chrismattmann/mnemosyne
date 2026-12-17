@@ -60,9 +60,9 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
    * it is never started and a pool thread calls its run() instead.
    * Interrupting one of those objects therefore reached nothing -- the task
    * carried on, and so did shutdown's attempt to stop everything. A Future
-   * cancels the thread that is actually running the work.
+   * knows whether the work has started, and the Worker which thread it is on.
    */
-  private final Map<String, Future<?>> workerMap;
+  private final Map<String, Worker> workerMap;
 
   public AsynchronousLocalEngineRunner() {
     this(DEFAULT_NUM_THREADS);
@@ -71,7 +71,7 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
   public AsynchronousLocalEngineRunner(int numThreads) {
     super();
     this.executor = Executors.newFixedThreadPool(numThreads);
-    this.workerMap = new ConcurrentHashMap<String, Future<?>>();
+    this.workerMap = new ConcurrentHashMap<String, Worker>();
   }
 
   /*
@@ -83,7 +83,7 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
    */
   @Override
   public void execute(final TaskProcessor taskProcessor) {
-    Thread worker = new Thread() {
+    Worker worker = new Worker() {
 
       @Override
       public void run() {
@@ -97,9 +97,22 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
         // Saved before the task runs, so it can be seen to be running.
         recordTaskStart(taskProcessor.getWorkflowInstance());
         persist(taskProcessor.getWorkflowInstance());
+        // A task may return as usual when it is interrupted, so how it ended
+        // does not say whether it finished. If it was stopped, what becomes
+        // of the instance is for whoever stopped it to say.
+        boolean stoppedPartWay = false;
         try {
-          inst.run(taskProcessor.getWorkflowInstance().getSharedContext(),
-              workflowTask.getTaskConfig());
+          taskStarts();
+          try {
+            inst.run(taskProcessor.getWorkflowInstance().getSharedContext(),
+                workflowTask.getTaskConfig());
+          } finally {
+            stoppedPartWay = taskIsOver();
+          }
+          if (stoppedPartWay) {
+            LOG.log(Level.INFO, notFinished(workflowTask, taskProcessor));
+            return;
+          }
           recordTaskEnd(taskProcessor.getWorkflowInstance());
           String msg = "Task: [" + workflowTask.getTaskName()
               + "] for instance id: ["
@@ -110,6 +123,10 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
           taskProcessor.setState(state);
           persist(taskProcessor.getWorkflowInstance());
         } catch (Exception e) {
+          if (stoppedPartWay) {
+            LOG.log(Level.INFO, notFinished(workflowTask, taskProcessor));
+            return;
+          }
           recordTaskEnd(taskProcessor.getWorkflowInstance());
           LOG.log(Level.SEVERE, e.getMessage());
           String msg = "Exception executing task: ["
@@ -125,18 +142,6 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
 
       }
 
-      /*
-       * (non-Javadoc)
-       * 
-       * @see java.lang.Thread#interrupt()
-       */
-      @SuppressWarnings("deprecation")
-      @Override
-      public void interrupt() {
-        super.interrupt();
-       
-      }
-
     };
 
     // Keyed by the instance being run, and removed when the run ends.
@@ -150,7 +155,55 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
     // of it had a wall clock.
     synchronized (this.workerMap) {
       this.workerMap.put(taskProcessor.getWorkflowInstance().getId(),
-          this.executor.submit(worker));
+          worker);
+      worker.future = this.executor.submit(worker);
+    }
+  }
+
+  private static String notFinished(WorkflowTask task,
+      TaskProcessor taskProcessor) {
+    return "Task: [" + task.getTaskName() + "] for instance id: ["
+        + taskProcessor.getWorkflowInstance().getId()
+        + "] was stopped before it finished";
+  }
+
+  /**
+   * One task's run. Only the task can be interrupted: what comes before and
+   * after it is saving the instance, and an interrupt would lose that.
+   */
+  private abstract static class Worker implements Runnable {
+
+    private volatile Future<?> future;
+
+    /** What the task is running on, or null if it is not running. */
+    private Thread thread;
+
+    private boolean stopped;
+
+    /** Told to stop before it began, the task finds itself interrupted. */
+    synchronized void taskStarts() {
+      this.thread = Thread.currentThread();
+      if (this.stopped) {
+        this.thread.interrupt();
+      }
+    }
+
+    /** @return whether it was told to stop before it was over */
+    synchronized boolean taskIsOver() {
+      this.thread = null;
+      // Whatever is saved next is not to be interrupted.
+      Thread.interrupted();
+      return this.stopped;
+    }
+
+    /** @return whether there was anything left to stop */
+    synchronized boolean stop() {
+      this.stopped = true;
+      if (this.thread != null) {
+        this.thread.interrupt();
+      }
+      // Dropped altogether if no thread has taken it yet.
+      return this.future != null && this.future.cancel(false);
     }
   }
 
@@ -184,7 +237,7 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
       return false;
     }
 
-    Future<?> worker;
+    Worker worker;
     synchronized (this.workerMap) {
       worker = this.workerMap.remove(instanceId);
     }
@@ -194,9 +247,7 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
     }
 
     LOG.info("Stopping the task running for instance " + instanceId);
-    // true: interrupt it if it has already started, which is the case worth
-    // handling -- a task that has not started yet is simply dropped.
-    return worker.cancel(true);
+    return worker.stop();
   }
 
   /*
@@ -206,15 +257,15 @@ public class AsynchronousLocalEngineRunner extends AbstractEngineRunnerBase {
    */
   @Override
   public void shutdown() {
-    for (Future<?> worker : this.workerMap.values()) {
-      if (worker != null) {
-        worker.cancel(true);
+    synchronized (this.workerMap) {
+      for (Worker worker : this.workerMap.values()) {
+        worker.stop();
       }
     }
     this.workerMap.clear();
     // Otherwise the pool's own threads keep the JVM alive after everything
     // running on them has been cancelled.
-    this.executor.shutdownNow();
+    finish(this.executor);
   }
 
   /*
