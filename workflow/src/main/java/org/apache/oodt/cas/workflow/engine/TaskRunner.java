@@ -59,7 +59,10 @@ import java.util.logging.Logger;
 // TODO(bfoster): Rename... Runner is missleading.
 public class TaskRunner implements Runnable {
 
-  private boolean running;
+  private volatile boolean running;
+
+  /** Waited on when idle, so stopping need not interrupt anything. */
+  private final Object pause = new Object();
 
   private final TaskQuerier taskQuerier;
 
@@ -164,7 +167,11 @@ public class TaskRunner implements Runnable {
       // engine was up, which is most of the time on an idle deployment.
       if (!ranSomething && idleWaitMillis > 0) {
         try {
-          Thread.sleep(idleWaitMillis);
+          synchronized (this.pause) {
+            if (running) {
+              this.pause.wait(idleWaitMillis);
+            }
+          }
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           return;
@@ -182,11 +189,17 @@ public class TaskRunner implements Runnable {
   }
 
   /**
+   * Set to false, this ends the wait for more work, but not the handing over of a
+   * task already taken.
+   *
    * @param running
    *          the running to set
    */
   public void setRunning(boolean running) {
-    this.running = running;
+    synchronized (this.pause) {
+      this.running = running;
+      this.pause.notifyAll();
+    }
   }
 
   protected WorkflowTask extractTaskFromProcessor(TaskProcessor taskProcessor) {

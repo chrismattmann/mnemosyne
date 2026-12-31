@@ -206,7 +206,7 @@ public class ResourceRunner extends AbstractEngineRunnerBase implements CoreMetK
    */
   @Override
   public void shutdown() {
-    this.monitor.shutdownNow();
+    finish(this.monitor);
     this.outstandingJobs.clear();
     // The runner owns this client for its whole life and never released it.
     if (this.rClient != null) {

@@ -50,7 +50,10 @@ import java.util.logging.Logger;
  */
 public class TaskQuerier implements Runnable {
 
-  private boolean running;
+  private volatile boolean running;
+
+  /** Waited on between passes, so stopping need not interrupt anything. */
+  private final Object pause = new Object();
 
   private WorkflowProcessorQueue processorQueue;
 
@@ -120,6 +123,9 @@ public class TaskQuerier implements Runnable {
       List<WorkflowProcessor> processorsToRun = new Vector<WorkflowProcessor>();
 
       for (WorkflowProcessor processor : processors) {
+        if (!running) {
+          break;
+        }
         // OK now get its lifecycle
         WorkflowProcessorHelper helper = new WorkflowProcessorHelper(
             processor.getLifecycleManager());
@@ -195,7 +201,12 @@ public class TaskQuerier implements Runnable {
       }
       
       try{
-        Thread.currentThread().sleep(waitSeconds*1000);
+        synchronized (this.pause) {
+          // Waiting for no time at all would be waiting for good.
+          if (running && waitSeconds > 0) {
+            this.pause.wait(waitSeconds * 1000);
+          }
+        }
       }
       catch(InterruptedException ignore){}
       
@@ -210,11 +221,17 @@ public class TaskQuerier implements Runnable {
   }
 
   /**
+   * Set to false, this ends the wait between passes but not a pass: whatever is
+   * being saved is saved.
+   *
    * @param running
    *          the running to set
    */
   public void setRunning(boolean running) {
-    this.running = running;
+    synchronized (this.pause) {
+      this.running = running;
+      this.pause.notifyAll();
+    }
   }
 
   /**

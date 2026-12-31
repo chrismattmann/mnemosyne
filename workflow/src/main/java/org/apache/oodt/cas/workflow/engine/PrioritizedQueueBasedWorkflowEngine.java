@@ -111,19 +111,27 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
     this.runner = runner;
   }
 
+  /** How long to let the threads finish what they are doing. */
+  private static final long SHUTDOWN_WAIT_MILLIS = 10000;
+
   /**
    * Stops the querier and runner threads this engine started.
    *
    * Both were started in the constructor and there was no way to stop either,
    * so a process embedding this engine could not shut it down and every test
    * that built one leaked two threads for the life of the JVM.
+   *
+   * Neither is interrupted unless it takes too long. An interrupt reaches a
+   * thread that is saving an instance as well as one that is idle, and the
+   * instance is then not saved.
    */
   @Override
   public void shutdown() {
     this.querier.setRunning(false);
     this.taskRunner.setRunning(false);
-    this.queuerThread.interrupt();
-    this.runnerThread.interrupt();
+    long deadline = System.currentTimeMillis() + SHUTDOWN_WAIT_MILLIS;
+    waitFor(this.queuerThread, deadline);
+    waitFor(this.runnerThread, deadline);
     if (this.runner != null) {
       this.runner.shutdown();
     }
@@ -140,6 +148,17 @@ public class PrioritizedQueueBasedWorkflowEngine implements WorkflowEngine {
         LOG.log(Level.WARNING, "Error releasing the instance repository: "
             + e.getMessage());
       }
+    }
+  }
+
+  private static void waitFor(Thread thread, long deadline) {
+    try {
+      thread.join(Math.max(1, deadline - System.currentTimeMillis()));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    if (thread.isAlive()) {
+      thread.interrupt();
     }
   }
 

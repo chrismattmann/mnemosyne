@@ -63,6 +63,12 @@ public class TestDeclaredWorkflowSurvivesRestart extends TestCase {
 
   private Properties before;
 
+  /**
+   * How long to wait for something that should happen, in milliseconds. Opening
+   * a Lucene index can take seconds, and every read and write opens it.
+   */
+  private static final long PATIENCE = 180000;
+
   private AvroRpcWorkflowManager manager;
 
   @Override
@@ -207,7 +213,11 @@ public class TestDeclaredWorkflowSurvivesRestart extends TestCase {
   private void assertConditionsAreNotCreatedAgain() throws Exception {
     startManager();
     String id = start(PHASED);
-    letTheEngineLook();
+    long deadline = System.currentTimeMillis() + PATIENCE;
+    while (System.currentTimeMillis() < deadline && instances().size() < 4) {
+      Thread.sleep(100);
+    }
+    letTheEngineReachTheGate();
     List<String> instances = instances();
     assertEquals("the run, its task and two conditions", 4, instances.size());
 
@@ -261,16 +271,31 @@ public class TestDeclaredWorkflowSurvivesRestart extends TestCase {
   private void restart() throws Exception {
     stopManager();
     startManager();
-    letTheEngineLook();
+    letTheEngineReachTheGate();
   }
 
-  /** Long enough for a few of the querier's passes. */
+  /**
+   * Until it has asked twice whether the gate is open. However long the
+   * querier takes over a pass, it has by then looked at every instance.
+   */
+  private static void letTheEngineReachTheGate() throws Exception {
+    int before = GateCondition.evaluations();
+    long deadline = System.currentTimeMillis() + PATIENCE;
+    while (System.currentTimeMillis() < deadline
+        && GateCondition.evaluations() < before + 2) {
+      Thread.sleep(100);
+    }
+    assertTrue("the engine never got to the gate",
+        GateCondition.evaluations() >= before + 2);
+  }
+
+  /** Long enough to do something again, if it is going to. */
   private static void letTheEngineLook() throws Exception {
     Thread.sleep(3000);
   }
 
   private void awaitFinished(String taskId, int times) throws Exception {
-    long deadline = System.currentTimeMillis() + 30000;
+    long deadline = System.currentTimeMillis() + PATIENCE;
     int finished = 0;
     while (System.currentTimeMillis() < deadline && finished < times) {
       Thread.sleep(100);
@@ -285,13 +310,12 @@ public class TestDeclaredWorkflowSurvivesRestart extends TestCase {
       }
     }
     assertEquals(times, finished);
-    // Until the one after it is waiting at the gate.
-    letTheEngineLook();
+    letTheEngineReachTheGate();
     assertEquals(times, RecordingTask.recorded().size());
   }
 
   private void awaitStatus(String id, String status) throws Exception {
-    long deadline = System.currentTimeMillis() + 30000;
+    long deadline = System.currentTimeMillis() + PATIENCE;
     while (System.currentTimeMillis() < deadline && !status.equals(
         this.manager.getWorkflowInstanceById(id).getStatus())) {
       Thread.sleep(100);
